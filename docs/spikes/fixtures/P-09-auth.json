@@ -1,0 +1,21 @@
+{
+  "nav": {
+    "code": 0,
+    "isLogin": true,
+    "message": "OK"
+  },
+  "player": {
+    "code": 0,
+    "viewPoints": 6
+  },
+  "playurl": {
+    "audioTracks": 3,
+    "code": 0
+  },
+  "sessdataLeakedInOutput": false,
+  "view": {
+    "code": 0,
+    "pages": 1,
+    "titlePresent": true
+  }
+}

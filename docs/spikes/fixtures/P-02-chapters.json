@@ -1,0 +1,138 @@
+{
+  "source": "Bilibili player/v2 view_points",
+  "capturedAt": "2026-10-22",
+  "samples": [
+    {
+      "bvid": "BV1Xdnc6jEbL",
+      "title": "????????????????????",
+      "duration": 427,
+      "cid": 42895607731,
+      "view_points": [
+        {
+          "type": 2,
+          "from": 0,
+          "to": 40,
+          "content": "??????"
+        },
+        {
+          "type": 2,
+          "from": 40,
+          "to": 110,
+          "content": "??????????"
+        },
+        {
+          "type": 2,
+          "from": 110,
+          "to": 236,
+          "content": "??????"
+        },
+        {
+          "type": 2,
+          "from": 236,
+          "to": 305,
+          "content": "???????????"
+        },
+        {
+          "type": 2,
+          "from": 305,
+          "to": 396,
+          "content": "???????"
+        },
+        {
+          "type": 2,
+          "from": 396,
+          "to": 426,
+          "content": "???????"
+        }
+      ]
+    },
+    {
+      "bvid": "BV1rfnF6sEnX",
+      "title": "The Letter That Took Thirty Years (一口气看完版，已更新最后一集，已设置章节，只想看最后一集请自行按章节跳去看)",
+      "duration": 4118,
+      "cid": 42886040014,
+      "view_points": [
+        {
+          "type": 2,
+          "from": 0,
+          "to": 707,
+          "content": "第1集"
+        },
+        {
+          "type": 2,
+          "from": 707,
+          "to": 1552,
+          "content": "第2集"
+        },
+        {
+          "type": 2,
+          "from": 1552,
+          "to": 2436,
+          "content": "第3集"
+        },
+        {
+          "type": 2,
+          "from": 2436,
+          "to": 3386,
+          "content": "第4集"
+        },
+        {
+          "type": 2,
+          "from": 3386,
+          "to": 4118,
+          "content": "第5集(最后一集)"
+        }
+      ]
+    },
+    {
+      "bvid": "BV1d8411e7LV",
+      "title": "分段章节操作指南",
+      "duration": 226,
+      "cid": 872606245,
+      "view_points": [
+        {
+          "type": 2,
+          "from": 0,
+          "to": 30,
+          "content": "分段章节介绍"
+        },
+        {
+          "type": 2,
+          "from": 30,
+          "to": 49,
+          "content": "稿件要求"
+        },
+        {
+          "type": 2,
+          "from": 49,
+          "to": 142,
+          "content": "设置分段章节"
+        },
+        {
+          "type": 2,
+          "from": 142,
+          "to": 167,
+          "content": "修改/删除分段章节"
+        },
+        {
+          "type": 2,
+          "from": 167,
+          "to": 207,
+          "content": "播放分段章节"
+        },
+        {
+          "type": 2,
+          "from": 207,
+          "to": 214,
+          "content": "显示问题"
+        },
+        {
+          "type": 2,
+          "from": 214,
+          "to": 226,
+          "content": "更多问题"
+        }
+      ]
+    }
+  ]
+}

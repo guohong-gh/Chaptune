@@ -1,0 +1,159 @@
+{
+  "source": "Bilibili view",
+  "capturedAt": "2026-10-22",
+  "samples": [
+    {
+      "bvid": "BV1zua36mEfH",
+      "title": "【星穹铁道】爱,幽灵与机器人 活动攻略/方块拼图/机铠/芯片/星穹铁道4.6",
+      "duration": 996,
+      "pages": [
+        {
+          "cid": 42274325573,
+          "page": 1,
+          "part": "1、第1次升星考核",
+          "duration": 150
+        },
+        {
+          "cid": 42274325736,
+          "page": 2,
+          "part": "2、第2次升星考核",
+          "duration": 130
+        },
+        {
+          "cid": 42274325904,
+          "page": 3,
+          "part": "3、第3次升星考核",
+          "duration": 154
+        },
+        {
+          "cid": 42274326122,
+          "page": 4,
+          "part": "4、第4次升星考核",
+          "duration": 136
+        },
+        {
+          "cid": 42274326065,
+          "page": 5,
+          "part": "5、第5次升星考核",
+          "duration": 107
+        },
+        {
+          "cid": 42274326348,
+          "page": 6,
+          "part": "6、活动奖励",
+          "duration": 60
+        },
+        {
+          "cid": 42274915547,
+          "page": 7,
+          "part": "7、其余机铠(无奖励)",
+          "duration": 259
+        }
+      ]
+    },
+    {
+      "bvid": "BV1jeJX6bEY5",
+      "title": "【昨日海】YW-EX-1至YW-EX-8挂机流，突袭也不愁！| 明日方舟攻略简单好抄(含EX-8突袭等)",
+      "duration": 1484,
+      "pages": [
+        {
+          "cid": 42789242705,
+          "page": 1,
+          "part": "YW-EX-1突袭",
+          "duration": 150
+        },
+        {
+          "cid": 42789962111,
+          "page": 2,
+          "part": "YW-EX-2突袭",
+          "duration": 149
+        },
+        {
+          "cid": 42790358427,
+          "page": 3,
+          "part": "YW-EX-3突袭",
+          "duration": 116
+        },
+        {
+          "cid": 42791144562,
+          "page": 4,
+          "part": "YW-EX-4突袭",
+          "duration": 153
+        },
+        {
+          "cid": 42791797939,
+          "page": 5,
+          "part": "YW-EX-5突袭",
+          "duration": 127
+        },
+        {
+          "cid": 42792520627,
+          "page": 6,
+          "part": "YW-EX-6突袭",
+          "duration": 140
+        },
+        {
+          "cid": 42793568727,
+          "page": 7,
+          "part": "YW-EX-7突袭",
+          "duration": 134
+        },
+        {
+          "cid": 42805888715,
+          "page": 8,
+          "part": "YW-EX-8突袭",
+          "duration": 272
+        },
+        {
+          "cid": 42808377778,
+          "page": 9,
+          "part": "YW-EX-8突袭（豪华版）",
+          "duration": 243
+        }
+      ]
+    },
+    {
+      "bvid": "BV1pFhd6zEPZ",
+      "title": "【4K自然人文纪录片】极致新疆（6集全）",
+      "duration": 17723,
+      "pages": [
+        {
+          "cid": 42216063776,
+          "page": 1,
+          "part": "第一集  何止青绿",
+          "duration": 2954
+        },
+        {
+          "cid": 42217505951,
+          "page": 2,
+          "part": "第二集  万山之祖",
+          "duration": 2954
+        },
+        {
+          "cid": 42227796016,
+          "page": 3,
+          "part": "第三集  人类净土",
+          "duration": 2954
+        },
+        {
+          "cid": 42233233742,
+          "page": 4,
+          "part": "第四集  狂野大地",
+          "duration": 2953
+        },
+        {
+          "cid": 42234219345,
+          "page": 5,
+          "part": "第五集  一眼万年",
+          "duration": 2954
+        },
+        {
+          "cid": 42238150826,
+          "page": 6,
+          "part": "第六集  澎湃绿洲",
+          "duration": 2954
+        }
+      ]
+    }
+  ]
+}

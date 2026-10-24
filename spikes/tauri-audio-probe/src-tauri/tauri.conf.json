@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "tauri-audio-probe",
+  "version": "0.1.0",
+  "identifier": "com.chaptune.probe",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Audio Probe",
+        "width": 900,
+        "height": 650
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; media-src http://127.0.0.1:* blob:; connect-src http://127.0.0.1:* https://api.bilibili.com; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": {
+    "active": false
+  }
+}
