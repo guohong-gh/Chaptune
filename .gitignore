@@ -42,6 +42,7 @@ spikes/**/dist/
 *.pem
 *.key
 *.pfx
+.cargo/
 
 # OS/editor
 .DS_Store

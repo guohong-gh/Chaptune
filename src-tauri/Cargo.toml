@@ -1,0 +1,23 @@
+[package]
+name = "chaptune"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+chaptune-adapters = { path = "../crates/adapters" }
+chaptune-app = { path = "../crates/app" }
+chaptune-auth-vault = { path = "../crates/auth-vault" }
+chaptune-core = { path = "../crates/core" }
+chaptune-storage = { path = "../crates/storage" }
+chaptune-stream-proxy = { path = "../crates/stream-proxy" }
+regex = "1"
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
