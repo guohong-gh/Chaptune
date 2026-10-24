@@ -146,6 +146,11 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 
 NSIS 冒烟：安装到 `%TEMP%\opencode\chaptune-install`（`/S /D=...`），启动安装后的 `chaptune.exe`，进程运行且窗口创建成功；`CloseMainWindow` 后日志出现 `shutdown_complete`；`uninstall.exe /S` 后安装目录被移除。该冒烟不替代干净 Windows 10/11 VM 验收。
 
+SHA256：
+
+- NSIS：`94DB378E87387247BA7A5B89DB49769979FF2D0B6A91A05D41C5E24C489788FB`
+- MSI：`14E23B9376BCBEB442A99DDBFE0048D1BFA205F930B9A600B7F0B77B25D54ECA`
+
 打包工具：NSIS 3.13、WiX 3.14.1；Tauri 工具缓存位于 `%LOCALAPPDATA%\tauri`。MSI 使用 `zh-CN` 语言以支持中文产品名；`en-US` 的 1252 codepage 会拒绝中文字符串。
 
 ## 5. 偏差与决策记录
@@ -156,7 +161,7 @@ NSIS 冒烟：安装到 `%TEMP%\opencode\chaptune-install`（`/S /D=...`），�
 | MSI 语言 | `zh-CN` | 中文产品名在 en-US/1252 下无法链接 |
 | 标识符 | 保留 `com.chaptune.app` | 保持既有 app-data 路径；接受 Tauri 的 `.app` 后缀警告 |
 | E2E 自动下一段触发点 | 39.99s | 避免 39.5s 在缓冲时未达到 `endMs-80ms` 造成测试假失败 |
-| 安装包 | 只本地验证 | `CR-02` 未关闭，禁止分发；安装/卸载冒烟待 S6 |
+| 安装包 | 只本地验证 | `CR-02` 未关闭，禁止分发；干净 VM 安装/卸载待 S6 |
 
 ## 6. 遗留条件（S6 必须关闭）
 
