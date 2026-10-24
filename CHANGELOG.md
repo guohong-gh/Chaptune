@@ -31,7 +31,7 @@ All notable changes to Chaptune are documented here.
 ### Known limitations
 
 - `CR-02` conditions are still open: real expired/revoked login, cross-domain Cookie checks, private/paid/region permission cases, full Cookie set, system sleep/restore, real 403/410/412, permission/no-audio/malformed-JSON/WBI mappings, and longer no-media soak.
-- Installers are unsigned and have not been installed/uninstalled on clean Windows 10/11 VMs.
+- Installers are unsigned; NSIS install/start/uninstall smoke passed locally, but clean Windows 10/11 VM verification is still pending.
 - `0.1.0` must not be released until `CR-02` closes in S6.
 
 ## [0.1.0] - not released

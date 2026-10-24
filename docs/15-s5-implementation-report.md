@@ -16,7 +16,7 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 - 本地 Rust 流代理使用随机端口和 128-bit 能力 token，支持 Range/HEAD/416/CORS/取消/并发上限，不向客户端暴露上游签名 URL。
 - SQLite 元数据/设置、Windows 凭据管理器 Cookie 存储、日志脱敏、WebView2 媒体缓存清理均已接线。
 - 前端 24 个测试、Rust 65 个测试通过；Rust workspace 行覆盖率 86.00%，前端 81.38%，关键 crate 均 ≥80%。
-- 本地已生成 NSIS 与 zh-CN MSI 安装包；安装/卸载/干净 VM 启动冒烟仍属 S6。
+- 本地已生成 NSIS 与 zh-CN MSI 安装包；NSIS 静默安装/启动/卸载冒烟已在本机通过；干净 Windows 10/11 VM 验收仍属 S6。
 
 **发布结论：不发布。** `CR-02` 的真实登录过期、跨域 Cookie、私密/付费/地区、系统休眠、真实 403/410/412、权限/无音频/畸形 JSON/WBI、10 分钟不落盘 soak 尚未关闭。
 
@@ -77,7 +77,7 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 | T-26 mock 全链路 E2E | 部分 | 原生 tauri-driver 真实网络 E2E 连续 6 次通过；未实现 mock 全链路 3 次 |
 | T-27 性能脚本/基准 | 待 S6 | 尚无启动/首帧/seek/代理开销 p95 脚本与参考机记录 |
 | T-28 安全/日志/不落盘自动化 | 部分 | 哨兵/缓存/短时扫描通过；10 分钟 soak 与跨域自动化待 S6 |
-| T-29 Windows 打包 | 完成（构建）/待 S6（安装冒烟） | NSIS `聆章_0.1.0_x64-setup.exe`、MSI `聆章_0.1.0_x64_zh-CN.msi` 已生成；未签名；未在干净 VM 安装/卸载 |
+| T-29 Windows 打包 | 完成（本机安装冒烟）/待 S6（干净 VM） | NSIS `聆章_0.1.0_x64-setup.exe`、MSI `聆章_0.1.0_x64_zh-CN.msi` 已生成；NSIS 静默安装→启动→正常关闭→卸载通过；未签名；干净 VM 安装/卸载待 S6 |
 | T-30 core/ID/TrackBuilder 测试 | 完成 | 分支/边界/属性测试 |
 | T-31 adapter 集成/fixture | 完成 | mock API；元数据/章节/DASH/错误映射 |
 | T-32 proxy 集成/安全/上限 | 完成 | Range/SSRF/并发/内存/abort 测试 |
@@ -141,8 +141,10 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 
 | 产物 | 路径 | 状态 |
 |---|---|---|
-| NSIS | `target/release/bundle/nsis/聆章_0.1.0_x64-setup.exe` | 已生成，未签名 |
+| NSIS | `target/release/bundle/nsis/聆章_0.1.0_x64-setup.exe` | 已生成，未签名；本机静默安装/启动/卸载通过 |
 | MSI | `target/release/bundle/msi/聆章_0.1.0_x64_zh-CN.msi` | 已生成，未签名，zh-CN codepage |
+
+NSIS 冒烟：安装到 `%TEMP%\opencode\chaptune-install`（`/S /D=...`），启动安装后的 `chaptune.exe`，进程运行且窗口创建成功；`CloseMainWindow` 后日志出现 `shutdown_complete`；`uninstall.exe /S` 后安装目录被移除。该冒烟不替代干净 Windows 10/11 VM 验收。
 
 打包工具：NSIS 3.13、WiX 3.14.1；Tauri 工具缓存位于 `%LOCALAPPDATA%\tauri`。MSI 使用 `zh-CN` 语言以支持中文产品名；`en-US` 的 1252 codepage 会拒绝中文字符串。
 
@@ -169,7 +171,7 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 7. 权限/无音频/畸形 JSON/WBI 错误映射。
 8. 10 分钟播放/seek/切歌不落盘 soak。
 9. P-02 多 P + 章节混合真实样本（目前仅 fixture）。
-10. 干净 Windows 10/11 VM 的安装/卸载/启动冒烟、性能 p95、CI 实跑与依赖审计。
+10. 干净 Windows 10/11 VM 的安装/卸载/启动冒烟（本机冒烟已通过）、性能 p95、CI 实跑与依赖审计。
 
 ## 7. 发布判定
 
