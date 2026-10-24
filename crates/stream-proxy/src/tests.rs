@@ -37,6 +37,10 @@ async fn start_upstream() -> (String, CancellationToken) {
         .route("/media", get(media))
         .route("/forbidden", get(|| async { StatusCode::FORBIDDEN }))
         .route("/gone", get(|| async { StatusCode::GONE }))
+        .route(
+            "/precondition",
+            get(|| async { StatusCode::PRECONDITION_FAILED }),
+        )
         .route("/missing", get(|| async { StatusCode::NOT_FOUND }))
         .route(
             "/limited",
@@ -341,6 +345,11 @@ async fn reports_upstream_statuses_and_forwards_retry_after() {
         (
             "/gone",
             StatusCode::GONE,
+            UpstreamStatusKind::ExpiredOrForbidden,
+        ),
+        (
+            "/precondition",
+            StatusCode::PRECONDITION_FAILED,
             UpstreamStatusKind::ExpiredOrForbidden,
         ),
         (
