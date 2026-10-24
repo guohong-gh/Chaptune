@@ -1,0 +1,9 @@
+[package]
+name = "chaptune-auth-vault"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chaptune-core = { path = "../core" }
+keyring = { version = "3", features = ["windows-native"] }

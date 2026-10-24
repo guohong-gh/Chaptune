@@ -1,0 +1,9 @@
+[package]
+name = "chaptune-storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chaptune-core = { path = "../core" }
+rusqlite.workspace = true
