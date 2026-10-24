@@ -1,9 +1,9 @@
 # Chaptune（聆章）— S1 需求追踪矩阵（初版）
 
-- 文档版本：v0.3（S1 基线 + S3 设计落点 + S4 任务）
-- 日期：2026-10-22（基线）；2026-10-24（门禁/S3/S4 回填）
-- 状态：**S1 已冻结；S3 设计落点与 S4 任务已回填**（AI 自检；PO 于 2026-10-24 授权继续开发第一版）
-- 用途：把 FR/NFR 映射到可执行验收标准（AC）；S3/S4/S6 在本文件追加设计落点、任务编号、测试用例与执行结果。
+- 文档版本：v0.4（S1 基线 + S3 设计落点 + S4 任务 + S5 结果）
+- 日期：2026-10-22（基线）；2026-10-24（门禁/S3/S4/S5 回填）
+- 状态：**S1 已冻结；S3 设计落点、S4 任务与 S5 自测结果已回填；S6 独立验收未完成**（AI 自检；PO 于 2026-10-24 授权继续开发第一版）
+- 用途：把 FR/NFR 映射到可执行验收标准（AC）；S3/S4/S5/S6 在本文件追加设计落点、任务编号、测试用例与执行结果。
 - 说明：本文件不包含架构设计或代码。验收方法中的真实视频/账号信息在 S2 选定并脱敏记录。
 
 ## 1. 验收标准（AC）定义
@@ -482,4 +482,56 @@
 | 任务有 DoD/里程碑 | 通过（`docs/12-s4-detailed-design.md` §4） |
 | 测试计划覆盖 AC/CR-02 | 通过（`docs/13-test-plan.md` §4/§7） |
 | 无孤儿/空链 | 通过（S5 执行时回填结果） |
+
+## 9. S5 实现结果与证据回填
+
+- 详细报告：`docs/15-s5-implementation-report.md`。
+- 回填日期：2026-10-24。
+- 结论：S5 主路径实现与自测完成；S6 独立验收和 `CR-02` 关闭前，`0.1.0` 不可发布。
+
+### 9.1 实现任务结果
+
+| 任务组 | 结果 | 证据 |
+|---|---|---|
+| T-01–T-06 | 完成 | workspace/Tauri 壳、日志、运行时配置、SQLite、core 类型/ID/TrackBuilder 测试 |
+| T-07–T-12 | 完成 | BV URL、API client、view/章节/playurl、错误映射 fixture/测试 |
+| T-13–T-18 | 完成 | 随机端口代理、Range/HEAD/416、凭据库、应用编排、12 个 Tauri 命令 |
+| T-19–T-24 | 完成 | 中文单窗口 UI、曲目/播放器/账户/设置/错误 UX、缓存清理 |
+| T-25 | 完成 | Windows CI、README、CHANGELOG、CONTRIBUTING、MIT；CI 尚未在 GitHub 实跑 |
+| T-26 | 部分 | 原生 tauri-driver 真实网络 E2E 连续 6 次通过；mock 全链路 3 次未实现 |
+| T-27 | 待 S6 | 启动/首帧/seek/代理开销 p95 未测 |
+| T-28 | 部分 | 日志哨兵/短时缓存扫描通过；10 分钟 soak/跨域自动化待 S6 |
+| T-29 | 完成构建/待安装冒烟 | NSIS 与 zh-CN MSI 已生成；未签名；干净 VM 安装/卸载待 S6 |
+
+### 9.2 测试任务结果
+
+| 任务组 | 结果 | 证据 |
+|---|---|---|
+| T-30–T-35 | 完成 | Rust 65 测试、前端 24 测试；覆盖 core/adapter/proxy/storage/auth/UI |
+| T-36 | 部分 | 原生真实网络 E2E 6 次连续通过；mock E2E 3 次待 S6 |
+| T-37 | 部分 | 公开视频解析/播放/seek 通过；登录过期/跨域/权限/地区/完整 Cookie 待 S6 |
+| T-38 | 部分 | 退出后 WebView2 四个媒体缓存目录缺失、TEMP 无媒体、日志无签名；10 分钟 soak 待 S6 |
+| T-39 | 部分 | workspace 86.00%、关键 crate ≥80%、前端 81.38%；release 构建通过；性能/CI 实跑/依赖审计待 S6/S7 |
+
+### 9.3 覆盖率与构建证据
+
+- `cargo llvm-cov --workspace --summary-only`：workspace 行 86.00%；core 94.49%、adapters 96.46%、stream-proxy 86.65%、storage 92.45%。
+- `npm run coverage`：前端行 81.38%（24 tests）。
+- `npm run tauri build -- --no-bundle`：release 可执行文件构建通过。
+- `npm run tauri build -- --bundles nsis`：`target/release/bundle/nsis/聆章_0.1.0_x64-setup.exe`。
+- `npm run tauri build -- --bundles msi`：`target/release/bundle/msi/聆章_0.1.0_x64_zh-CN.msi`。
+
+### 9.4 矩阵完整性检查
+
+| 检查 | 结果 |
+|---|---|
+| FR-01–FR-18 仍有实现任务和测试任务 | 通过（§8.1 未变） |
+| NFR-01–NFR-20 仍有实现任务和测试任务 | 通过（§8.2 未变） |
+| S5 结果有报告/证据落点 | 通过（本文件 §9、`docs/15`） |
+| 无孤儿任务/空链 | 通过；T-26/T-27/T-28/T-36/T-37/T-38/T-39 为 S6 待办，不是需求孤儿 |
+| CR-02 条件有测试用例和阻止发布标记 | 通过（`docs/13-test-plan.md` §7、`docs/change-requests.md`） |
+
+### 9.5 发布状态
+
+`CR-02` 仍未关闭。`0.1.0` 不得发布、打 tag 或对外分发安装包；S6 必须独立执行 `docs/13-test-plan.md` 的 TC-23–TC-30，并回填真实证据。
 

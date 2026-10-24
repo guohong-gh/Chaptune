@@ -1,0 +1,39 @@
+# Changelog
+
+All notable changes to Chaptune are documented here.
+
+## [Unreleased]
+
+### Added
+
+- Windows desktop shell (Tauri 2 + React/TypeScript) with single-window Chinese UI.
+- Bilibili BV URL parsing, metadata, official chapter and page fallback.
+- Highest-bandwidth AAC/fMP4 DASH audio selection without requesting video media.
+- Local random-port stream proxy with capability tokens, Range/HEAD/416, CORS, cancellation, first-byte timeout and upstream status events.
+- SQLite metadata/settings with migrations, transactional track replacement and read-only `STORAGE_ERROR` fallback.
+- Optional Cookie/SESSDATA storage in Windows Credential Manager, with redacted logs.
+- Player state machine, seek, auto-next, previous/next, volume, persisted auto-next setting.
+- WebView2 media-cache cleanup on startup and normal exit.
+- Frontend and Rust unit/integration tests, coverage thresholds, Windows CI, README and packaging configuration.
+- Local NSIS and zh-CN MSI installers with unsigned-build notes.
+- S5 implementation report with task/test evidence and CR-02 status.
+
+### Fixed
+
+- Old `timeupdate` handlers can no longer advance more than one track.
+- Stale media error events no longer clear the newly active stream.
+- Upstream `Retry-After` is forwarded on 429 responses.
+- Stream-error handling releases the token and clears the media source.
+- Empty `SESSDATA=` values are rejected instead of being stored as a credential.
+- Media proxy uses HTTP/1.1 and TCP no-delay to avoid intermittent Bilibili CDN HTTP/2 stream resets/stalls.
+- Proxy diagnostics record status, Range, byte counts, content encoding and error class without logging signed URLs.
+
+### Known limitations
+
+- `CR-02` conditions are still open: real expired/revoked login, cross-domain Cookie checks, private/paid/region permission cases, full Cookie set, system sleep/restore, real 403/410/412, permission/no-audio/malformed-JSON/WBI mappings, and longer no-media soak.
+- Installers are unsigned and have not been installed/uninstalled on clean Windows 10/11 VMs.
+- `0.1.0` must not be released until `CR-02` closes in S6.
+
+## [0.1.0] - not released
+
+S5 development baseline. No public release, tag or installer distribution is approved.

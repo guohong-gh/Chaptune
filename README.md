@@ -1,0 +1,117 @@
+# 聆章 Chaptune
+
+聆章是一个 Windows 桌面音频播放器：把 Bilibili 视频的官方章节（没有章节时用分 P）转换成虚拟音轨，只播放你选中的那一段音频。它不下载视频、不导出音频，也不提供离线缓存。
+
+> 当前版本：`0.1.0` 开发版。S5 实现与自测已完成，但 `CR-02` 的真实账号/权限/过期流等条件尚未在 S6 关闭，因此 **`0.1.0` 暂不可发布**。
+
+## 能做什么
+
+- 输入完整的 Bilibili BV 链接，读取标题、时长、分 P 和官方章节。
+- 按官方章节切分音轨；没有章节时按分 P 切分；两者都没有时保留整段视频。
+- 只请求 DASH 音频轨，选择最高码率的 AAC/fMP4 音频，不请求视频媒体。
+- 通过本机随机端口的 Rust 代理播放，支持 Range、拖动进度、HEAD 和 416。
+- 自动下一段（默认开启并持久化）、上一段/下一段、播放/暂停、进度拖动。
+- 可选导入 Cookie 或 SESSDATA，仅保存在 Windows 凭据管理器；匿名可访问公开内容。
+- 退出时清理 WebView2 的媒体缓存目录；日志自动脱敏，不记录 Cookie 或完整签名流地址。
+
+## 环境要求
+
+- Windows 10 21H2+ 或 Windows 11 x64。
+- WebView2 Runtime（Windows 10/11 通常已安装）。
+- 开发需要：Rust stable、Node.js 22+、npm。
+
+## 开发与验证
+
+```powershell
+npm install
+npm test
+npm run coverage
+npm run build
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
+```
+
+前端覆盖率阈值在 `vite.config.ts` 中配置（语句/行 ≥60%）。Rust 覆盖率使用 `cargo-llvm-cov`：
+
+```powershell
+cargo llvm-cov --workspace --summary-only
+```
+
+最近一次完整结果（2026-10-24）：
+
+| 范围 | 行覆盖率 | 目标 |
+|---|---:|---:|
+| Rust workspace | 86.00% | ≥70% |
+| `chaptune-core` | 94.49% | ≥80% |
+| `chaptune-adapters` | 96.46% | ≥80% |
+| `chaptune-stream-proxy` | 86.65% | ≥80% |
+| `chaptune-storage` | 92.45% | ≥80% |
+| 前端 | 81.38% | ≥60% |
+
+## 本地运行
+
+开发模式需要两个进程：
+
+```powershell
+npm run dev
+# 另开一个终端
+npm run tauri dev
+```
+
+构建未打包的可执行文件：
+
+```powershell
+npm run tauri build -- --no-bundle
+```
+
+生成 Windows 安装包（本机已缓存 NSIS 3.13 与 WiX 3.14 工具）：
+
+```powershell
+npm run tauri build -- --bundles nsis
+npm run tauri build -- --bundles msi
+```
+
+本地构建产物：
+
+- `target/release/bundle/nsis/聆章_0.1.0_x64-setup.exe`
+- `target/release/bundle/msi/聆章_0.1.0_x64_zh-CN.msi`
+
+安装包未签名，Windows SmartScreen 可能提示；MVP 不包含代码签名或公证。安装包只用于本地 S5 验证，`CR-02` 关闭前不得对外分发。
+
+## 项目结构
+
+```text
+crates/core          领域类型、错误、ID、TrackBuilder
+crates/adapters      Bilibili API/URL/Cookie 适配器（UI 不直接调用 B 站）
+crates/stream-proxy  127.0.0.1 随机端口流代理、能力 token、Range/CORS/取消
+crates/storage       SQLite 元数据、设置、迁移
+crates/auth-vault    Windows 凭据管理器封装
+crates/app           解析/库/播放准备/认证/设置编排
+src-tauri            Tauri 命令、事件、日志、缓存清理、启动接线
+src                   React + TypeScript 前端
+docs                 需求、架构、设计、测试计划与阶段记录
+spikes               S2 一次性探针，不进入生产代码
+```
+
+S5 实现、测试与打包证据见 `docs/15-s5-implementation-report.md`。
+
+## 安全与隐私边界
+
+- Cookie 只注入 `api.bilibili.com`，不会发给 CDN 或写入数据库、日志、播放缓存。
+- 音频只以流形式经过本机代理，不写入项目目录、系统临时目录或 WebView2 媒体缓存。
+- 日志过滤默认不输出依赖的 TRACE/DEBUG 细节；Cookie、`Authorization`、签名查询参数会被脱敏。
+- 不支持绕过付费、权限、地区限制，不支持批量抓取、下载、导出或离线音频。
+- 不处理 `b23.tv` 短链；请粘贴包含 BV 号的完整链接。
+
+## 当前限制与发布状态
+
+- 仅 Windows MVP；macOS/Linux 只保留接口和 `cfg` 边界。
+- 真实登录过期/撤销、跨域 Cookie、私密/付费/地区限制、真实 403/410/412、系统睡眠恢复等 `CR-02` 条件仍待 S6 独立复核。
+- 媒体代理固定使用 HTTP/1.1，以避开 B 站 CDN 偶发的 HTTP/2 流重置；极慢网络下自动下一段仍可能需要更长缓冲，UI 会保持播放状态并等待数据。
+- 本地已生成未签名 NSIS/MSI 安装包，但尚未在干净 Windows 10/11 虚拟机执行安装/卸载/启动验收。
+- `0.1.0` 在所有 `CR-02` 条件关闭前不得发布、打 tag 或对外分发。
+
+## 许可
+
+MIT，见 [LICENSE](LICENSE)。
