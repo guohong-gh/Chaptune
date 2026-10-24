@@ -1,0 +1,105 @@
+import { useState, type FormEvent } from "react";
+
+import type { AuthStatus } from "../types";
+
+interface AuthPanelProps {
+  auth: AuthStatus | null;
+  busy: boolean;
+  onImport: (cookie: string) => Promise<void>;
+  onClear: () => Promise<void>;
+  onCheck: () => Promise<void>;
+}
+
+function statusText(auth: AuthStatus | null): string {
+  if (!auth?.stored) {
+    return "未导入 Cookie，匿名访问公开内容";
+  }
+  if (auth.isLogin === true) {
+    return "已登录 B 站账号";
+  }
+  if (auth.isLogin === false) {
+    return "Cookie 已保存，但登录校验未通过";
+  }
+  return "Cookie 已保存，尚未校验";
+}
+
+export function AuthPanel({
+  auth,
+  busy,
+  onImport,
+  onClear,
+  onCheck,
+}: AuthPanelProps) {
+  const [value, setValue] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = value.trim();
+    if (!trimmed) {
+      setLocalError("请粘贴 Cookie 或 SESSDATA");
+      return;
+    }
+    setLocalError(null);
+    try {
+      await onImport(trimmed);
+      setValue("");
+    } catch {
+      // The parent shows the structured error; keep the input for correction.
+    }
+  }
+
+  return (
+    <section className="panel auth-panel" aria-labelledby="auth-heading">
+      <div className="panel__heading">
+        <div>
+          <h2 id="auth-heading">账号</h2>
+          <p className="panel__hint">{statusText(auth)}</p>
+        </div>
+        <span className={`status-dot ${auth?.stored ? "status-dot--on" : ""}`} />
+      </div>
+
+      <form className="auth-form" onSubmit={handleSubmit}>
+        <label className="field-label" htmlFor="cookie-input">
+          B 站 Cookie 或 SESSDATA
+        </label>
+        <textarea
+          id="cookie-input"
+          className="text-input text-input--area"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          placeholder="SESSDATA=... 或仅粘贴 SESSDATA 的值"
+          rows={3}
+          spellCheck={false}
+          autoComplete="off"
+        />
+        {localError ? <p className="field-error">{localError}</p> : null}
+        <div className="auth-form__actions">
+          <button type="submit" className="button" disabled={busy}>
+            {busy ? "处理中…" : "保存 Cookie"}
+          </button>
+          <button
+            type="button"
+            className="button button--ghost"
+            onClick={() => void onCheck()}
+            disabled={busy || !auth?.stored}
+          >
+            校验登录
+          </button>
+          <button
+            type="button"
+            className="button button--danger-ghost"
+            onClick={() => void onClear()}
+            disabled={busy || !auth?.stored}
+          >
+            清除
+          </button>
+        </div>
+      </form>
+
+      <p className="security-note">
+        仅保存在 Windows 凭据管理器，不写入数据库、日志或播放缓存。
+      </p>
+    </section>
+  );
+}
