@@ -38,4 +38,14 @@ export default tseslint.config(
       },
     },
   },
+  {
+    files: ["scripts/**/*.mjs"],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+        fetch: "readonly",
+        performance: "readonly",
+      },
+    },
+  },
 );

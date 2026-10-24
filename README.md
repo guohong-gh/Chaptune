@@ -49,6 +49,20 @@ cargo llvm-cov --workspace --summary-only
 | `chaptune-storage` | 92.45% | ≥80% |
 | 前端 | 81.38% | ≥60% |
 
+性能冒烟（需要本机已启动 `tauri-driver`，并使用 `target/debug/chaptune.exe`）：
+
+```powershell
+node scripts/performance-smoke.mjs
+```
+
+该脚本只测量本机启动、解析、首帧、seek 和代理 Range 往返，并强制 `muted=true`、`volume=0`；输出到临时目录，不记录签名 URL。它不替代 S6 参考机 p95 验收。
+
+10 分钟 soak 后可扫描媒体文件、WebView2 媒体缓存目录和日志敏感串：
+
+```powershell
+powershell -NoProfile -File scripts/no-media-scan.ps1 -Since (Get-Date).AddMinutes(-15)
+```
+
 ## 本地运行
 
 开发模式需要两个进程：
@@ -91,6 +105,7 @@ crates/app           解析/库/播放准备/认证/设置编排
 src-tauri            Tauri 命令、事件、日志、缓存清理、启动接线
 src                   React + TypeScript 前端
 docs                 需求、架构、设计、测试计划与阶段记录
+scripts              本地性能冒烟脚本（依赖已安装的 tauri-driver）
 spikes               S2 一次性探针，不进入生产代码
 ```
 
