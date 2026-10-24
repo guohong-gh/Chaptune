@@ -1,0 +1,628 @@
+use std::collections::HashMap;
+use std::error::Error as _;
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant};
+
+use axum::body::Body;
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::any;
+use axum::Router;
+use futures_util::StreamExt;
+use http::header::{
+    ACCEPT_RANGES, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG, LAST_MODIFIED,
+    PRAGMA, RETRY_AFTER,
+};
+use reqwest::redirect::Policy;
+use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
+use tokio_util::sync::CancellationToken;
+use url::Url;
+use uuid::Uuid;
+
+#[derive(Clone, Debug)]
+pub struct ProxyLimits {
+    pub max_concurrent: usize,
+    pub per_stream_bytes: usize,
+    pub total_bytes: usize,
+    pub idle_timeout: Duration,
+    pub connect_timeout: Duration,
+    pub first_byte_timeout: Duration,
+    pub chunk_size: usize,
+}
+
+impl Default for ProxyLimits {
+    fn default() -> Self {
+        Self {
+            max_concurrent: 4,
+            per_stream_bytes: 8 * 1024 * 1024,
+            total_bytes: 32 * 1024 * 1024,
+            idle_timeout: Duration::from_secs(30),
+            connect_timeout: Duration::from_secs(10),
+            first_byte_timeout: Duration::from_secs(15),
+            chunk_size: 64 * 1024,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct UpstreamDescriptor {
+    pub url: Url,
+    pub headers: HeaderMap,
+    pub expires_at_ms: Option<i64>,
+}
+
+#[derive(Clone, Debug)]
+pub struct StreamTicket {
+    pub token: String,
+    pub url: String,
+    pub expires_at_ms: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpstreamStatusKind {
+    ExpiredOrForbidden,
+    NotFound,
+    RangeNotSatisfiable,
+    RateLimited,
+    UpstreamServerError,
+}
+
+#[derive(Clone, Debug)]
+pub struct UpstreamStatusEvent {
+    pub token: String,
+    pub status: u16,
+    pub kind: UpstreamStatusKind,
+}
+
+pub trait UpstreamStatusSink: Send + Sync {
+    fn on_status(&self, event: UpstreamStatusEvent);
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ProxyError {
+    #[error("failed to bind proxy")]
+    Bind,
+    #[error("invalid upstream registration")]
+    InvalidRegistration,
+    #[error("sensitive header is not allowed in media registration")]
+    SensitiveHeader,
+    #[error("upstream request failed")]
+    Upstream,
+}
+
+struct StreamEntry {
+    descriptor: UpstreamDescriptor,
+    last_access: Mutex<Instant>,
+    active: AtomicUsize,
+    cancelled: CancellationToken,
+}
+
+impl StreamEntry {
+    fn touch(&self) {
+        if let Ok(mut last) = self.last_access.lock() {
+            *last = Instant::now();
+        }
+    }
+}
+
+struct Registry {
+    entries: RwLock<HashMap<String, Arc<StreamEntry>>>,
+    limits: ProxyLimits,
+    sink: Arc<dyn UpstreamStatusSink>,
+}
+
+impl Registry {
+    fn new(limits: ProxyLimits, sink: Arc<dyn UpstreamStatusSink>) -> Self {
+        Self {
+            entries: RwLock::new(HashMap::new()),
+            limits,
+            sink,
+        }
+    }
+
+    fn insert(&self, descriptor: UpstreamDescriptor) -> StreamTicket {
+        let token = Uuid::new_v4().simple().to_string();
+        let entry = Arc::new(StreamEntry {
+            descriptor,
+            last_access: Mutex::new(Instant::now()),
+            active: AtomicUsize::new(0),
+            cancelled: CancellationToken::new(),
+        });
+        if let Ok(mut entries) = self.entries.write() {
+            entries.insert(token.clone(), entry);
+        }
+        StreamTicket {
+            url: format!("/stream/{token}"),
+            token,
+            expires_at_ms: None,
+        }
+    }
+
+    fn get(&self, token: &str) -> Option<Arc<StreamEntry>> {
+        self.entries
+            .read()
+            .ok()
+            .and_then(|entries| entries.get(token).cloned())
+    }
+
+    fn remove(&self, token: &str) -> Option<Arc<StreamEntry>> {
+        self.entries
+            .write()
+            .ok()
+            .and_then(|mut entries| entries.remove(token))
+    }
+
+    fn cleanup(&self) {
+        let now = Instant::now();
+        let mut remove = Vec::new();
+        if let Ok(entries) = self.entries.read() {
+            for (token, entry) in entries.iter() {
+                if entry.active.load(Ordering::Relaxed) == 0 {
+                    let idle = entry
+                        .last_access
+                        .lock()
+                        .map(|last| now.duration_since(*last))
+                        .unwrap_or_default();
+                    let expired = entry
+                        .descriptor
+                        .expires_at_ms
+                        .map(|ms| now_ms() >= ms)
+                        .unwrap_or(false);
+                    if idle > self.limits.idle_timeout || expired {
+                        remove.push(token.clone());
+                    }
+                }
+            }
+        }
+        for token in remove {
+            if let Some(entry) = self.remove(&token) {
+                entry.cancelled.cancel();
+            }
+        }
+    }
+}
+
+#[derive(Clone)]
+struct AppState {
+    registry: Arc<Registry>,
+    client: reqwest::Client,
+    semaphore: Arc<Semaphore>,
+    limits: ProxyLimits,
+}
+
+pub struct ProxyHandle {
+    base_url: Url,
+    registry: Arc<Registry>,
+    shutdown: CancellationToken,
+}
+
+impl ProxyHandle {
+    pub fn base_url(&self) -> &Url {
+        &self.base_url
+    }
+
+    pub fn register(&self, descriptor: UpstreamDescriptor) -> Result<StreamTicket, ProxyError> {
+        validate_descriptor(&descriptor)?;
+        if descriptor
+            .expires_at_ms
+            .map(|ms| now_ms() >= ms)
+            .unwrap_or(false)
+        {
+            return Err(ProxyError::InvalidRegistration);
+        }
+        let expires_at_ms = descriptor.expires_at_ms;
+        let ticket = self.registry.insert(descriptor);
+        Ok(StreamTicket {
+            url: format!(
+                "{}/stream/{}",
+                self.base_url.as_str().trim_end_matches('/'),
+                ticket.token
+            ),
+            token: ticket.token,
+            expires_at_ms,
+        })
+    }
+
+    pub fn release(&self, token: &str) {
+        if let Some(entry) = self.registry.remove(token) {
+            entry.cancelled.cancel();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn register_for_test(
+        &self,
+        descriptor: UpstreamDescriptor,
+    ) -> Result<StreamTicket, ProxyError> {
+        let ticket = self.registry.insert(descriptor);
+        Ok(StreamTicket {
+            url: format!(
+                "{}/stream/{}",
+                self.base_url.as_str().trim_end_matches('/'),
+                ticket.token
+            ),
+            token: ticket.token,
+            expires_at_ms: ticket.expires_at_ms,
+        })
+    }
+
+    pub async fn shutdown(&self) {
+        self.shutdown.cancel();
+        if let Ok(mut entries) = self.registry.entries.write() {
+            for entry in entries.values() {
+                entry.cancelled.cancel();
+            }
+            entries.clear();
+        }
+    }
+}
+
+pub struct StreamProxy;
+
+impl StreamProxy {
+    pub async fn start(
+        limits: ProxyLimits,
+        sink: Arc<dyn UpstreamStatusSink>,
+    ) -> Result<ProxyHandle, ProxyError> {
+        let listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
+            .await
+            .map_err(|_| ProxyError::Bind)?;
+        let addr = listener.local_addr().map_err(|_| ProxyError::Bind)?;
+        let base_url = Url::parse(&format!("http://127.0.0.1:{}", addr.port()))
+            .map_err(|_| ProxyError::Bind)?;
+        let registry = Arc::new(Registry::new(limits.clone(), sink));
+        let client = reqwest::Client::builder()
+            .redirect(Policy::none())
+            // Bilibili's media CDN intermittently resets HTTP/2 streams after
+            // a few KiB; HTTP/1.1 with Range requests is stable for playback.
+            .http1_only()
+            .tcp_nodelay(true)
+            .connect_timeout(limits.connect_timeout)
+            .timeout(Duration::from_secs(120))
+            .pool_max_idle_per_host(4)
+            .build()
+            .map_err(|_| ProxyError::Upstream)?;
+        let state = AppState {
+            registry: registry.clone(),
+            client,
+            semaphore: Arc::new(Semaphore::new(limits.max_concurrent)),
+            limits: limits.clone(),
+        };
+        let shutdown = CancellationToken::new();
+        let app = Router::new()
+            .route("/stream/{token}", any(stream_handler))
+            .with_state(state);
+
+        let shutdown_for_server = shutdown.clone();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app)
+                .with_graceful_shutdown(shutdown_for_server.cancelled_owned())
+                .await;
+        });
+
+        let registry_for_cleanup = registry.clone();
+        let shutdown_for_cleanup = shutdown.clone();
+        let idle = limits.idle_timeout;
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(Duration::from_secs(5).min(idle));
+            loop {
+                tokio::select! {
+                    _ = shutdown_for_cleanup.cancelled() => break,
+                    _ = ticker.tick() => registry_for_cleanup.cleanup(),
+                }
+            }
+        });
+
+        Ok(ProxyHandle {
+            base_url,
+            registry,
+            shutdown,
+        })
+    }
+}
+
+async fn stream_handler(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+    method: Method,
+    headers: HeaderMap,
+) -> Response {
+    if method != Method::GET && method != Method::HEAD {
+        return status_response(StatusCode::METHOD_NOT_ALLOWED, &headers);
+    }
+    let Some(entry) = state.registry.get(&token) else {
+        return status_response(StatusCode::NOT_FOUND, &headers);
+    };
+    if entry
+        .descriptor
+        .expires_at_ms
+        .map(|ms| now_ms() >= ms)
+        .unwrap_or(false)
+    {
+        state.registry.sink.on_status(UpstreamStatusEvent {
+            token: token.clone(),
+            status: 410,
+            kind: UpstreamStatusKind::ExpiredOrForbidden,
+        });
+        state.registry.remove(&token);
+        return status_response(StatusCode::GONE, &headers);
+    }
+
+    let permit = match state.semaphore.clone().try_acquire_owned() {
+        Ok(permit) => permit,
+        Err(_) => {
+            let mut response = status_response(StatusCode::TOO_MANY_REQUESTS, &headers);
+            response
+                .headers_mut()
+                .insert(RETRY_AFTER, HeaderValue::from_static("1"));
+            return response;
+        }
+    };
+    entry.active.fetch_add(1, Ordering::Relaxed);
+    entry.touch();
+    let _active_guard = ActiveGuard(entry.clone());
+
+    let mut request = state
+        .client
+        .request(
+            if method == Method::HEAD {
+                reqwest::Method::HEAD
+            } else {
+                reqwest::Method::GET
+            },
+            entry.descriptor.url.clone(),
+        )
+        .headers(entry.descriptor.headers.clone());
+    if let Some(range) = headers.get(http::header::RANGE) {
+        request = request.header(reqwest::header::RANGE, range);
+    }
+    request = request.header(reqwest::header::ACCEPT_ENCODING, "identity");
+
+    let upstream = match tokio::time::timeout(state.limits.first_byte_timeout, request.send()).await
+    {
+        Ok(Ok(response)) => response,
+        Ok(Err(error)) => {
+            tracing::warn!(
+                event = "proxy_upstream_failed",
+                timeout = error.is_timeout(),
+                connect = error.is_connect(),
+                request = error.is_request(),
+                source_type = error
+                    .source()
+                    .map(std::any::type_name_of_val)
+                    .unwrap_or("-")
+            );
+            drop(permit);
+            return status_response(StatusCode::BAD_GATEWAY, &headers);
+        }
+        Err(_) => {
+            tracing::warn!(event = "proxy_upstream_failed", first_byte_timeout = true);
+            drop(permit);
+            return status_response(StatusCode::BAD_GATEWAY, &headers);
+        }
+    };
+    let status = upstream.status();
+    tracing::debug!(event = "proxy_upstream_status", status = status.as_u16());
+    if status == reqwest::StatusCode::FORBIDDEN
+        || status == reqwest::StatusCode::GONE
+        || status == reqwest::StatusCode::PRECONDITION_FAILED
+    {
+        state.registry.sink.on_status(UpstreamStatusEvent {
+            token: token.clone(),
+            status: status.as_u16(),
+            kind: UpstreamStatusKind::ExpiredOrForbidden,
+        });
+    } else if status == reqwest::StatusCode::NOT_FOUND {
+        state.registry.sink.on_status(UpstreamStatusEvent {
+            token: token.clone(),
+            status: 404,
+            kind: UpstreamStatusKind::NotFound,
+        });
+    } else if status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
+        state.registry.sink.on_status(UpstreamStatusEvent {
+            token: token.clone(),
+            status: 416,
+            kind: UpstreamStatusKind::RangeNotSatisfiable,
+        });
+    } else if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        state.registry.sink.on_status(UpstreamStatusEvent {
+            token: token.clone(),
+            status: 429,
+            kind: UpstreamStatusKind::RateLimited,
+        });
+    } else if status.is_server_error() {
+        state.registry.sink.on_status(UpstreamStatusEvent {
+            token: token.clone(),
+            status: status.as_u16(),
+            kind: UpstreamStatusKind::UpstreamServerError,
+        });
+    }
+
+    if status.is_server_error() {
+        tracing::warn!(
+            event = "proxy_upstream_server_error",
+            status = status.as_u16()
+        );
+        drop(permit);
+        return status_response(StatusCode::BAD_GATEWAY, &headers);
+    }
+
+    let mut response_headers = HeaderMap::new();
+    for name in [
+        CONTENT_RANGE,
+        ACCEPT_RANGES,
+        LAST_MODIFIED,
+        ETAG,
+        CONTENT_LENGTH,
+        RETRY_AFTER,
+    ] {
+        if let Some(value) = upstream.headers().get(&name) {
+            response_headers.insert(name, value.clone());
+        }
+    }
+    response_headers.insert(CONTENT_TYPE, HeaderValue::from_static("audio/mp4"));
+    response_headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response_headers.insert(PRAGMA, HeaderValue::from_static("no-cache"));
+    add_cors(&headers, &mut response_headers);
+
+    if method == Method::HEAD {
+        drop(permit);
+        return (status_code(status), response_headers).into_response();
+    }
+
+    let range = headers
+        .get(http::header::RANGE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("-")
+        .to_owned();
+    let content_encoding = upstream
+        .headers()
+        .get(http::header::CONTENT_ENCODING)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("-")
+        .to_owned();
+    tracing::debug!(
+        event = "proxy_stream_start",
+        status = status.as_u16(),
+        range = %range,
+        content_length = upstream.content_length().unwrap_or(0),
+        content_encoding = %content_encoding
+    );
+    let mut byte_stream = upstream.bytes_stream();
+    let chunk_size = state.limits.chunk_size.max(1024);
+    let cancelled = entry.cancelled.clone();
+    let stream = async_stream::stream! {
+        // Hold the concurrency permit until the client finishes (or drops)
+        // the response body. Releasing the token or shutting down cancels
+        // the upstream stream immediately.
+        let _permit = permit;
+        let mut sent = 0u64;
+        loop {
+            tokio::select! {
+                _ = cancelled.cancelled() => {
+                    tracing::debug!(event = "proxy_body_cancelled", sent);
+                    break;
+                }
+                item = byte_stream.next() => {
+                    let Some(item) = item else {
+                        tracing::debug!(event = "proxy_body_end", sent);
+                        break;
+                    };
+                    match item {
+                        Ok(bytes) => {
+                            sent = sent.saturating_add(bytes.len() as u64);
+                            if bytes.len() <= chunk_size {
+                                yield Ok::<_, std::io::Error>(bytes);
+                            } else {
+                                let mut offset = 0;
+                                while offset < bytes.len() {
+                                    let end = (offset + chunk_size).min(bytes.len());
+                                    yield Ok(bytes.slice(offset..end));
+                                    offset = end;
+                                }
+                            }
+                        }
+                        Err(error) => {
+                            tracing::warn!(
+                                event = "proxy_body_error",
+                                sent,
+                                timeout = error.is_timeout(),
+                                connect = error.is_connect(),
+                                body = error.is_body(),
+                                decode = error.is_decode(),
+                                request = error.is_request(),
+                                source_type = error
+                                    .source()
+                                    .map(std::any::type_name_of_val)
+                                    .unwrap_or("-")
+                            );
+                            yield Err(std::io::Error::other("upstream"));
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    };
+    let body = Body::from_stream(stream);
+    (status_code(status), response_headers, body).into_response()
+}
+
+struct ActiveGuard(Arc<StreamEntry>);
+
+impl Drop for ActiveGuard {
+    fn drop(&mut self) {
+        self.0.active.fetch_sub(1, Ordering::Relaxed);
+        self.0.touch();
+    }
+}
+
+fn validate_descriptor(descriptor: &UpstreamDescriptor) -> Result<(), ProxyError> {
+    if descriptor.url.scheme() != "https"
+        || descriptor.url.host_str().is_none()
+        || !descriptor.url.username().is_empty()
+        || descriptor.url.password().is_some()
+        || descriptor.url.fragment().is_some()
+    {
+        return Err(ProxyError::InvalidRegistration);
+    }
+    for name in descriptor.headers.keys() {
+        if is_sensitive_header(name) {
+            return Err(ProxyError::SensitiveHeader);
+        }
+    }
+    Ok(())
+}
+
+fn is_sensitive_header(name: &HeaderName) -> bool {
+    matches!(
+        name.as_str().to_ascii_lowercase().as_str(),
+        "cookie" | "authorization" | "proxy-authorization"
+    )
+}
+
+fn add_cors(request: &HeaderMap, response: &mut HeaderMap) {
+    let Some(origin) = request.get(http::header::ORIGIN) else {
+        return;
+    };
+    let allowed = matches!(
+        origin.to_str().ok(),
+        Some("http://tauri.localhost")
+            | Some("https://tauri.localhost")
+            | Some("http://127.0.0.1:1420")
+            | Some("http://localhost:1420")
+    );
+    if allowed {
+        response.insert(http::header::ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone());
+        response.insert(
+            http::header::ACCESS_CONTROL_EXPOSE_HEADERS,
+            HeaderValue::from_static("Content-Range, Content-Length, Accept-Ranges, Content-Type"),
+        );
+        response.insert(http::header::VARY, HeaderValue::from_static("Origin"));
+    }
+}
+
+fn status_code(status: reqwest::StatusCode) -> StatusCode {
+    StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::BAD_GATEWAY)
+}
+
+fn status_response(status: StatusCode, request_headers: &HeaderMap) -> Response {
+    let mut headers = HeaderMap::new();
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    add_cors(request_headers, &mut headers);
+    (status, headers).into_response()
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests;
