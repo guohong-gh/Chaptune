@@ -42,7 +42,7 @@ cargo llvm-cov --workspace --summary-only
 
 | 范围 | 行覆盖率 | 目标 |
 |---|---:|---:|
-| Rust workspace | 85.77% | ≥70% |
+| Rust workspace | 85.54% | ≥70% |
 | `chaptune-core` | 97.86% | ≥80% |
 | `chaptune-adapters` | 93.42% | ≥80% |
 | `chaptune-stream-proxy` | 87.25% | ≥80% |

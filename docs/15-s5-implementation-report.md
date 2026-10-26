@@ -15,7 +15,7 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 - Bilibili 适配器完成 BV URL 校验、`view` 元数据、`player/v2` 章节、`playurl` 最高码率 AAC/fMP4 音频选择；UI 不直接调用 B 站 API。
 - 本地 Rust 流代理使用随机端口和 128-bit 能力 token，支持 Range/HEAD/416/CORS/取消/并发上限，不向客户端暴露上游签名 URL。
 - SQLite 元数据/设置、Windows 凭据管理器 Cookie 存储、日志脱敏、WebView2 媒体缓存清理均已接线。
-- 前端 24 个测试、Rust 71 个测试通过；Rust workspace 行覆盖率 85.77%（core 97.86%、adapters 93.42%、stream-proxy 87.25%、storage 92.45%），前端 81.38%，关键 crate 均 ≥80%。
+- 前端 24 个测试、Rust 71 个测试通过；Rust workspace 行覆盖率 85.54%（core 97.86%、adapters 93.42%、stream-proxy 87.25%、storage 92.45%），前端 81.38%，关键 crate 均 ≥80%。
 - 本地已生成 NSIS 与 zh-CN MSI 安装包；NSIS 静默安装/启动/卸载冒烟已在本机通过；干净 Windows 10/11 VM 验收仍属 S6。
 - 10 分钟 soak 已在本机完成：41 个采样、17 次 seek、7 次切歌；2 次视频结束 `ended` 与 2 次结束前暂停恢复为预期行为；0 次代理上游失败/流错误/panic；退出后媒体缓存目录与 TEMP 媒体文件均为 0。
 - 性能基线 2026-10-26 重建后采样 25 次全部成功：启动 p95 1026ms、首帧 p95 803ms、seek p95 538ms 均达标；本机代理纯开销 p95 约 0.66ms 达标。旧 44 次基线的 seek 长尾已定位为 mcdn 响应头延迟，并通过官方 backupUrl 镜像偏好 + 回退修复。
@@ -80,7 +80,7 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 | T-26 mock 全链路 E2E | 完成 | 新增 debug-only `--mock-e2e` + `scripts/mock-e2e.mjs`；连续 3 次通过，解析 3 段、播放、seek、自动下一段、切歌、关闭；全程无真实网络/Cookie，音频探针 `muted=true`、`volume=0`；见 §4.4.5 |
 | T-27 性能脚本/基准 | 完成 | `scripts/performance-smoke.mjs` 25 次新样本（release）：启动 p95 1026ms、首帧 p95 803ms、seek p95 538ms、代理 Range 总往返 p95 233ms（含 CDN）、代理纯开销 p95 约 0.66ms；seek 0/25 超过 2s；`docs/evidence/s6-performance/summary.json`；见 §4.4.2/§4.4.6 |
 | T-28 安全/日志/不落盘自动化 | 部分（soak/扫描完成；跨域真机待 CR-02） | 10 分钟 soak 完成；退出后 WebView2 四个媒体缓存目录缺失、TEMP 无媒体、日志无敏感串；跨域 Cookie 真机检查仍待 S6 |
-| T-29 Windows 打包 | 完成（本机安装冒烟）/待 S6（干净 VM） | NSIS `聆章_0.1.0_x64-setup.exe`、MSI `聆章_0.1.0_x64_zh-CN.msi` 已生成；NSIS 静默安装→启动→正常关闭→卸载通过；未签名；干净 VM 安装/卸载待 S6 |
+| T-29 Windows 打包 | 完成（本机安装冒烟）/待 S6（干净 VM） | 2026-10-26 重建 NSIS `聆章_0.1.0_x64-setup.exe`、MSI `聆章_0.1.0_x64_zh-CN.msi`；NSIS 静默安装→启动→正常关闭→卸载通过，退出后 4 个缓存目录为 0；未签名；干净 VM 安装/卸载待 S6 |
 | T-30 core/ID/TrackBuilder 测试 | 完成 | 分支/边界/属性测试 |
 | T-31 adapter 集成/fixture | 完成 | mock API；元数据/章节/DASH/错误映射 |
 | T-32 proxy 集成/安全/上限 | 完成 | Range/SSRF/并发/内存/abort 测试；新增 412 映射、CDN 备份回退与本地 Range 开销 p95<100ms 断言；代理覆盖率 87.25% |
@@ -105,7 +105,7 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 | `npm test` | 24 个测试通过 |
 | `npm run build` | 通过 |
 | `npm run coverage` | 前端 81.38% 行，≥60% |
-| `cargo llvm-cov --workspace --summary-only` | Rust workspace 85.77% 行，≥70% |
+| `cargo llvm-cov --workspace --summary-only` | Rust workspace 85.54% 行，≥70% |
 
 关键 crate 行覆盖率：
 
@@ -145,15 +145,15 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 
 | 产物 | 路径 | 状态 |
 |---|---|---|
-| NSIS | `target/release/bundle/nsis/聆章_0.1.0_x64-setup.exe` | 已生成，未签名；本机静默安装/启动/卸载通过 |
-| MSI | `target/release/bundle/msi/聆章_0.1.0_x64_zh-CN.msi` | 已生成，未签名，zh-CN codepage |
+| NSIS | `target/release/bundle/nsis/聆章_0.1.0_x64-setup.exe` | 2026-10-26 重建，未签名；本机静默安装/启动/卸载通过，退出后 4 个 WebView2 缓存目录均为 0 |
+| MSI | `target/release/bundle/msi/聆章_0.1.0_x64_zh-CN.msi` | 2026-10-26 重建，未签名，zh-CN codepage |
 
-NSIS 冒烟：安装到 `%TEMP%\opencode\chaptune-install`（`/S /D=...`），启动安装后的 `chaptune.exe`，进程运行且窗口创建成功；`CloseMainWindow` 后日志出现 `shutdown_complete`；`uninstall.exe /S` 后安装目录被移除。该冒烟不替代干净 Windows 10/11 VM 验收。
+NSIS 冒烟：安装到 `%TEMP%\opencode\chaptune-install-evidence`（`/S /D=...`），启动安装后的 `chaptune.exe`，进程运行且窗口创建成功；`CloseMainWindow` 后日志出现 `shutdown_complete`；`uninstall.exe /S` 后安装目录被移除；退出后 `Cache`/`Code Cache`/`GPUCache`/`Media Cache` 均不存在。证据：`docs/evidence/s6-installer/nsis-smoke.json`（`ok=true`）。该冒烟不替代干净 Windows 10/11 VM 验收。
 
 SHA256：
 
-- NSIS：`94DB378E87387247BA7A5B89DB49769979FF2D0B6A91A05D41C5E24C489788FB`
-- MSI：`14E23B9376BCBEB442A99DDBFE0048D1BFA205F930B9A600B7F0B77B25D54ECA`
+- NSIS：`CCD73A903BFD97947E7433DA1257E77989169B7D42C7F0CE1BD1283549D1D73E`
+- MSI：`97770B374E97BADAA4400ECF23F8699C5E6081EEAF58F8AD56BFF09A12B85EC3`
 
 打包工具：NSIS 3.13、WiX 3.14.1；Tauri 工具缓存位于 `%LOCALAPPDATA%\tauri`。MSI 使用 `zh-CN` 语言以支持中文产品名；`en-US` 的 1252 codepage 会拒绝中文字符串。
 
@@ -196,9 +196,9 @@ SHA256：
 - 目的：S6 真机排查不安装 Fiddler/Charles 等抓包工具；诊断模式只记录请求 host、API 路径、HTTP/API 状态码、Range，以及 `cookie_present`、`client_cookie_present`、`upstream_cookie_present` 三个布尔值；`/x/web-interface/nav` 额外记录 `is_login=Some(true/false)`，用于区分“Cookie 已保存但登录校验未通过”。不记录 Cookie/SESSDATA、query 参数、签名 URL、响应体或媒体字节。
 - 启动与查看：双击 `scripts\run-diagnostics.cmd`（等价于 `chaptune.exe --diagnostics`），操作后关闭应用，再双击 `scripts\show-diagnostics.cmd`。日志位于 `%APPDATA%\com.chaptune.app\logs\chaptune.log`。诊断默认关闭，不影响正常日志；性能基线使用关闭诊断的正常路径，本次改动只增加诊断日志分支，不改变播放/代理行为。
 - 自动哨兵：`node scripts\diagnostics-smoke.mjs`（需要已启动 `tauri-driver` 和 `msedgedriver`，并使用 release 构建）。脚本先确认应用里没有已保存的 Cookie；若有真实 Cookie 会中止，绝不覆盖/清除真实凭据。随后导入固定假 Cookie、解析公开视频 `BV1Xdnc6jEbL`、静音播放、读取诊断日志、清除假 Cookie。
-- 2026-10-26 04:37 本机结果：13 条诊断行；`api.bilibili.com` 的 nav/view/player/playurl 请求均为 `cookie_present=true`；媒体上游 `mcdn.bilivideo.cn` 为 `client_cookie_present=false`、`upstream_cookie_present=false`；断言 `ok=true`。退出后 `shutdown_complete`，四个 WebView2 媒体缓存目录均不存在，TEMP 无媒体文件，日志无 `SESSDATA`/假哨兵/`bili_jct`，凭据库无 `chaptune` 条目。
+- 2026-10-26 04:37 本机结果：13 条诊断行；`api.bilibili.com` 的 nav/view/player/playurl 请求均为 `cookie_present=true`；媒体上游 `mcdn.bilivideo.cn` 为 `client_cookie_present=false`、`upstream_cookie_present=false`；断言 `ok=true`。退出后 `shutdown_complete`，四个 WebView2 媒体缓存目录均不存在，TEMP 无媒体文件，日志无 `SESSDATA`/假哨兵/`bili_jct`，凭据库无 `chaptune` 条目。后续 NSIS 冒烟发现 WebView2 退出瞬间可能短暂锁定 `Code Cache`，缓存清理已增加最多 5 次、约 1 秒的短重试；最新安装包冒烟退出后 4 个目录均为 0。
 - 结论：代理链路“API 携带 Cookie、媒体上游不携带 Cookie”的运行时哨兵检查通过，覆盖 `CR-02` 跨域条件中的代理/媒体链路；真实账号完整 Cookie、重定向到其他域名以及登录过期/权限等 TC-23 真机项仍待用户本机执行，因此 TC-23 与 `CR-02` 仍不能整体签字关闭。
-- 诊断模式加入后重新构建了未打包的 `target/release/chaptune.exe`；现有 NSIS/MSI 安装包未重新打包，仍是此前本机验证产物，`CR-02` 关闭前不得分发。若要用安装包验证诊断模式，需重新打包并复测安装冒烟。
+- 诊断模式、CDN 回退与缓存清理重试加入后，2026-10-26 已重建 `target/release/chaptune.exe`、NSIS 与 MSI；NSIS 静默安装/启动/正常关闭/卸载冒烟通过，退出后 4 个缓存目录均为 0。安装包仍未签名，`CR-02` 关闭前不得分发。
 - 2026-10-26 复跑 `diagnostics-smoke.mjs` 时检测到应用凭据库已有 Cookie，脚本按设计中止，未覆盖/清除任何真实凭据；因此 `is_login` 字段尚未在真实账号日志中复核。真实账号复测时应在 UI 查看“已登录 B 站账号/登录校验未通过”，并记录操作顺序；不得在聊天中提供 Cookie/SESSDATA。
 
 #### 4.4.5 Mock 全链路 E2E（T-36/TC-29）

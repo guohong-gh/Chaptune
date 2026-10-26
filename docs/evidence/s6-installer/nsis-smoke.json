@@ -1,0 +1,13 @@
+﻿{
+    "startedAt":  "2026-10-26T14:12:03.6166664+08:00",
+    "installer":  "target\\release\\bundle\\nsis\\聆章_0.1.0_x64-setup.exe",
+    "sha256":  "CCD73A903BFD97947E7433DA1257E77989169B7D42C7F0CE1BD1283549D1D73E",
+    "installed":  true,
+    "started":  true,
+    "closedNormally":  true,
+    "shutdownComplete":  true,
+    "cacheDirsRemaining":  0,
+    "uninstalled":  true,
+    "leftover":  false,
+    "ok":  true
+}

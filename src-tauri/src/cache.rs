@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::time::Duration;
 
 /// Removes only WebView2 cache directories. Local Storage, IndexedDB and all
 /// application files are intentionally preserved.
@@ -11,7 +12,28 @@ pub fn cleanup_webview_media_cache(local_data_dir: &Path) -> Vec<String> {
         if !path.exists() {
             continue;
         }
-        if let Err(error) = std::fs::remove_dir_all(&path) {
+        // WebView2 can still hold files in Code Cache for a short time after
+        // the window closes. Retry briefly before reporting a cleanup warning.
+        let mut last_error = None;
+        for attempt in 0..5 {
+            match std::fs::remove_dir_all(&path) {
+                Ok(()) => {
+                    last_error = None;
+                    break;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    last_error = None;
+                    break;
+                }
+                Err(error) => {
+                    last_error = Some(error);
+                    if attempt < 4 {
+                        std::thread::sleep(Duration::from_millis(100 * (attempt + 1)));
+                    }
+                }
+            }
+        }
+        if let Some(error) = last_error {
             warnings.push(format!("{}: {}", path.display(), error.kind()));
         }
     }

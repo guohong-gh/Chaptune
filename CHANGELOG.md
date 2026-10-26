@@ -32,6 +32,7 @@ All notable changes to Chaptune are documented here.
 - Media proxy uses HTTP/1.1 and TCP no-delay to avoid intermittent Bilibili CDN HTTP/2 stream resets/stalls.
 - Proxy diagnostics record status, Range, byte counts, content encoding and error class without logging signed URLs.
 - Seek p95 tail latency reduced by preferring official non-mcdn backup URLs and retrying an alternate candidate; 25-run local release baseline now has seek p95 538ms (0/25 over 2s).
+- WebView2 cache cleanup now briefly retries transient file locks on exit, so `Code Cache` and `Media Cache` are removed after a normal close; the latest NSIS smoke left all four cache directories absent.
 
 ### Known limitations
 
