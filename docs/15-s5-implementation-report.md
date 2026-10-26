@@ -20,7 +20,7 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 - 10 分钟 soak 已在本机完成：41 个采样、17 次 seek、7 次切歌；2 次视频结束 `ended` 与 2 次结束前暂停恢复为预期行为；0 次代理上游失败/流错误/panic；退出后媒体缓存目录与 TEMP 媒体文件均为 0。
 - 性能基线已采 44 次（41 次成功）：启动 p95 885ms、首帧 p95 1036ms 达标；seek p95 2328ms 未达 2s 目标；本机代理纯开销 p95 约 0.66ms 达标。
 
-**发布结论：不发布。** `CR-02` 的真实登录过期、跨域 Cookie、私密/付费/地区、系统休眠、真实 403/410/412、权限/无音频/畸形 JSON/WBI 尚未关闭；性能 seek p95 仍未达标，干净 VM、CI 实跑和 Rust 依赖审计仍未完成。
+**发布结论：不发布。** `CR-02` 的真实登录过期、跨域 Cookie、私密/付费/地区、系统休眠、真实 403/410/412、权限/无音频/畸形 JSON/WBI 尚未关闭；性能 seek p95 仍未达标，干净 VM 与 CI 实跑仍未完成。
 
 ## 2. 实现落点
 
@@ -89,7 +89,7 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 | T-36 mock E2E 3 次 | 部分 | 原生真实网络 E2E 6 次连续通过；mock 3 次待 S6 |
 | T-37 真实网络/登录/CR-02 | 部分 | 公开视频解析/播放/seek 通过；登录过期/权限/地区/完整 Cookie 待 S6 |
 | T-38 不落盘/安全/缓存扫描 | 完成（本机） | 10 分钟 soak 后 `mediaFiles=[]`、`existingCacheDirs=[]`、`secretPatterns=[]`；`shutdown_complete`；干净 VM 仍待 S6 |
-| T-39 性能/覆盖率/干净构建/依赖 | 部分 | 覆盖率、release 构建、本机安装冒烟通过；npm 生产依赖 0 漏洞；seek p95 未达标、CI 实跑、Rust 依赖审计与干净 VM/构建计时待 S6/S7 |
+| T-39 性能/覆盖率/干净构建/依赖 | 部分 | 覆盖率、release 构建、干净构建 116s、本机安装冒烟通过；npm 生产依赖 0 漏洞；Rust Windows target OSV 审计 0 漏洞；seek p95 未达标、CI 实跑与干净 VM 待 S6/S7 |
 
 ## 4. 测试与证据
 
@@ -186,8 +186,9 @@ SHA256：
 
 - `npm audit --omit=dev --registry=https://registry.npmjs.org`：生产依赖 0 漏洞。
 - 完整 `npm audit`：5 个仅开发依赖告警（2 moderate、1 high、2 critical，位于 `vitest`/`tinypool`/`glob`）；因“不新增安装”约束及修复需要破坏性升级，未自动修复。
-- `cargo-deny`/`cargo-audit` 未安装；按“不新增安装”约束未执行 Rust 依赖审计，列为待办。
-- release 二进制和 NSIS/MSI 安装包已在本机生成；干净 Windows 10/11 VM、GitHub CI 实跑和干净构建计时仍未完成。
+- Rust 依赖审计：`cargo-audit`/`cargo-deny` 未安装；按“不新增安装”约束，改用 OSV API + `cargo metadata` 批量查询 crates.io 依赖（不新增安装）。Windows target（`x86_64-pc-windows-msvc`）323 个包 **0 漏洞**。全 target 482 个包有 2 个 Linux GTK/WebKitGTK 目标依赖告警：`glib 0.18.5`（RUSTSEC-2024-0429 / GHSA-wrw7-89jp-8q8g，`VariantStrIter` 不健全）与 `proc-macro-error 1.0.4`（RUSTSEC-2024-0370，未维护）；`cargo tree -i` 在 Windows target 无输出，确认不进入 Windows 构建/运行时。证据：`C:\Users\34355\AppData\Local\Temp\opencode\chaptune-osv-rust-windows.json`、`chaptune-osv-rust.json`。
+- release 二进制和 NSIS/MSI 安装包已在本机生成；干净 Windows 10/11 VM 和 GitHub CI 实跑仍未完成。
+- 干净构建：2026-10-26 使用空 `target-clean`，先 `npm run build`（2.967s），再 `cargo build --release --workspace`（113.345s），总计 116.317s（约 1 分 56 秒），≤30 分钟；该计时不含 NSIS/MSI 安装包打包。
 
 ## 5. 偏差与决策记录
 
@@ -212,11 +213,11 @@ SHA256：
 7. 权限/无音频/畸形 JSON/WBI 错误映射。
 8. 10 分钟播放/seek/切歌不落盘 soak：**本机已完成**（§4.4.1）；干净 VM 复跑仍待 S6。
 9. P-02 多 P + 章节混合真实样本（目前仅 fixture）。
-10. 性能：启动/首帧/代理纯开销 p95 已达标；**seek p95 2328ms 未达 2s**（§4.4.2）。干净 Windows 10/11 VM 的安装/卸载/启动冒烟（本机冒烟已通过）、CI 实跑、Rust 依赖审计与干净构建计时仍待 S6/S7。
+10. 性能：启动/首帧/代理纯开销 p95 已达标；**seek p95 2328ms 未达 2s**（§4.4.2）。干净构建 116s、Rust Windows target 依赖审计 0 漏洞已完成；干净 Windows 10/11 VM 的安装/卸载/启动冒烟（本机冒烟已通过）与 CI 实跑仍待 S6/S7。
 
 ## 7. 发布判定
 
 - S5 实现：**通过自测**。
 - S5 门禁：**条件通过**；S6 独立验收与 `CR-02` 关闭前不得发布。
-- S6 当前：soak/扫描、覆盖率、本机安装冒烟通过；**seek p95 未达标**，真实账号/权限/休眠/真实 403/410/412、干净 VM、CI 实跑、Rust 依赖审计仍未完成。
+- S6 当前：soak/扫描、覆盖率、干净构建、本机安装冒烟、Rust Windows target 依赖审计通过；**seek p95 未达标**，真实账号/权限/休眠/真实 403/410/412、干净 VM、CI 实跑仍未完成。
 - `0.1.0`：**禁止发布、打 tag、对外分发安装包**。

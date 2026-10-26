@@ -34,6 +34,7 @@ All notable changes to Chaptune are documented here.
 - `CR-02` conditions are still open: real expired/revoked login, cross-domain Cookie checks, private/paid/region permission cases, full Cookie set, system sleep/restore, real 403/410/412, and permission/no-audio/malformed-JSON/WBI mappings.
 - The 10-minute no-media soak passed locally; clean Windows 10/11 VM verification is still pending.
 - Local performance baseline: startup/first-frame/proxy-overhead p95 pass; seek p95 is 2328ms against a 2000ms target.
+- Rust Windows target OSV audit found 0 vulnerabilities; the all-target graph still contains Linux-only GTK/WebKitGTK advisories (`glib`, `proc-macro-error`) that are not built on Windows.
 - Installers are unsigned; NSIS install/start/uninstall smoke passed locally, but clean Windows 10/11 VM verification is still pending.
 - `0.1.0` must not be released until `CR-02` closes in S6 and all Must acceptance criteria pass.
 

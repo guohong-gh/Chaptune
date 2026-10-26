@@ -49,6 +49,8 @@ cargo llvm-cov --workspace --summary-only
 | `chaptune-storage` | 92.45% | ≥80% |
 | 前端 | 81.38% | ≥60% |
 
+Rust Windows target 依赖审计（OSV API，2026-10-26）：323 个 crates.io 包，0 漏洞；全 target 图中的 Linux GTK/WebKitGTK 依赖有 2 个仅 Linux 告警，不进入 Windows 构建。
+
 性能冒烟（需要本机已启动 `tauri-driver`）。推荐使用已构建的 release 二进制；debug 二进制需要同时运行 Vite 开发服务器：
 
 ```powershell
