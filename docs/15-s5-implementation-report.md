@@ -1,11 +1,11 @@
 # Chaptune（聆章）— S5 实现报告
 
-- 文档版本：v0.1
-- 日期：2026-10-24
-- 阶段：S5
-- 状态：**实现与自测完成；S6 独立验收未完成；`CR-02` 仍开放；`0.1.0` 不可发布**
+- 文档版本：v0.2
+- 日期：2026-10-26
+- 阶段：S5（S6 进展追加）
+- 状态：**实现与自测完成；S6 独立验收进行中；`CR-02` 仍开放；`0.1.0` 不可发布**
 - 关联：`docs/02-traceability.md`、`docs/05-architecture.md`、`docs/06-interfaces.md`、`docs/12-s4-detailed-design.md`、`docs/13-test-plan.md`、`docs/change-requests.md`
-- 说明：本报告记录 S5 的代码落点、测试证据、偏差和遗留条件；不替代 S6 的独立真机/账号/权限验收。
+- 说明：本报告记录 S5 的代码落点、测试证据、偏差和遗留条件；§4.4 追加 S6 的本机 soak、性能、依赖审计证据；不替代 S6 的独立真机/账号/权限验收。
 
 ## 1. 结论摘要
 
@@ -15,10 +15,12 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 - Bilibili 适配器完成 BV URL 校验、`view` 元数据、`player/v2` 章节、`playurl` 最高码率 AAC/fMP4 音频选择；UI 不直接调用 B 站 API。
 - 本地 Rust 流代理使用随机端口和 128-bit 能力 token，支持 Range/HEAD/416/CORS/取消/并发上限，不向客户端暴露上游签名 URL。
 - SQLite 元数据/设置、Windows 凭据管理器 Cookie 存储、日志脱敏、WebView2 媒体缓存清理均已接线。
-- 前端 24 个测试、Rust 65 个测试通过；Rust workspace 行覆盖率 86.00%，前端 81.38%，关键 crate 均 ≥80%。
+- 前端 24 个测试、Rust 68 个测试通过；Rust workspace 行覆盖率 87.09%，前端 81.38%，关键 crate 均 ≥80%。
 - 本地已生成 NSIS 与 zh-CN MSI 安装包；NSIS 静默安装/启动/卸载冒烟已在本机通过；干净 Windows 10/11 VM 验收仍属 S6。
+- 10 分钟 soak 已在本机完成：41 个采样、17 次 seek、7 次切歌；2 次视频结束 `ended` 与 2 次结束前暂停恢复为预期行为；0 次代理上游失败/流错误/panic；退出后媒体缓存目录与 TEMP 媒体文件均为 0。
+- 性能基线已采 44 次（41 次成功）：启动 p95 885ms、首帧 p95 1036ms 达标；seek p95 2328ms 未达 2s 目标；本机代理纯开销 p95 约 0.66ms 达标。
 
-**发布结论：不发布。** `CR-02` 的真实登录过期、跨域 Cookie、私密/付费/地区、系统休眠、真实 403/410/412、权限/无音频/畸形 JSON/WBI、10 分钟不落盘 soak 尚未关闭。
+**发布结论：不发布。** `CR-02` 的真实登录过期、跨域 Cookie、私密/付费/地区、系统休眠、真实 403/410/412、权限/无音频/畸形 JSON/WBI 尚未关闭；性能 seek p95 仍未达标，干净 VM、CI 实跑和 Rust 依赖审计仍未完成。
 
 ## 2. 实现落点
 
@@ -75,19 +77,19 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 | T-24 错误 UX/缓存清理 | 完成 | 错误码中文；无下载入口；启动/退出清理 |
 | T-25 CI/文档/许可证 | 完成 | `.github/workflows/ci.yml`、README、CHANGELOG、CONTRIBUTING、MIT；CI 尚未在 GitHub 实跑 |
 | T-26 mock 全链路 E2E | 部分 | 原生 tauri-driver 真实网络 E2E 连续 6 次通过；未实现 mock 全链路 3 次 |
-| T-27 性能脚本/基准 | 待 S6 | 尚无启动/首帧/seek/代理开销 p95 脚本与参考机记录 |
-| T-28 安全/日志/不落盘自动化 | 部分 | 哨兵/缓存/短时扫描通过；10 分钟 soak 与跨域自动化待 S6 |
+| T-27 性能脚本/基准 | 部分（启动/首帧/代理开销达标；seek p95 未达标） | `scripts/performance-smoke.mjs` 44 次采样本机 release 二进制；启动 p95 885ms、首帧 p95 1036ms、seek p95 2328ms（目标 2s）、代理 Range 总往返 p95 2242ms（含 CDN）、代理纯开销 p95 约 0.66ms；详见 §4.4 |
+| T-28 安全/日志/不落盘自动化 | 部分（soak/扫描完成；跨域真机待 CR-02） | 10 分钟 soak 完成；退出后 WebView2 四个媒体缓存目录缺失、TEMP 无媒体、日志无敏感串；跨域 Cookie 真机检查仍待 S6 |
 | T-29 Windows 打包 | 完成（本机安装冒烟）/待 S6（干净 VM） | NSIS `聆章_0.1.0_x64-setup.exe`、MSI `聆章_0.1.0_x64_zh-CN.msi` 已生成；NSIS 静默安装→启动→正常关闭→卸载通过；未签名；干净 VM 安装/卸载待 S6 |
 | T-30 core/ID/TrackBuilder 测试 | 完成 | 分支/边界/属性测试 |
 | T-31 adapter 集成/fixture | 完成 | mock API；元数据/章节/DASH/错误映射 |
-| T-32 proxy 集成/安全/上限 | 完成 | Range/SSRF/并发/内存/abort 测试 |
+| T-32 proxy 集成/安全/上限 | 完成 | Range/SSRF/并发/内存/abort 测试；新增 412 映射与本地 Range 开销 p95<100ms 断言；代理覆盖率 87.15% |
 | T-33 storage 集成 | 完成 | 临时 DB；迁移/幂等/离线/ID 稳定/无孤儿 |
 | T-34 auth/log 安全 | 完成 | 凭据库 sentinel；日志脱敏；无明文 |
 | T-35 前端单测/组件/可访问性 | 完成 | 24 个测试；状态机/seek/end/UI/键盘 |
 | T-36 mock E2E 3 次 | 部分 | 原生真实网络 E2E 6 次连续通过；mock 3 次待 S6 |
 | T-37 真实网络/登录/CR-02 | 部分 | 公开视频解析/播放/seek 通过；登录过期/权限/地区/完整 Cookie 待 S6 |
-| T-38 不落盘/安全/缓存扫描 | 部分 | 短时扫描 0 媒体/0 签名；10 分钟 soak 待 S6 |
-| T-39 性能/覆盖率/干净构建/依赖 | 部分 | 覆盖率与 release 构建通过；性能 p95、CI 绿、依赖审计待 S6/S7 |
+| T-38 不落盘/安全/缓存扫描 | 完成（本机） | 10 分钟 soak 后 `mediaFiles=[]`、`existingCacheDirs=[]`、`secretPatterns=[]`；`shutdown_complete`；干净 VM 仍待 S6 |
+| T-39 性能/覆盖率/干净构建/依赖 | 部分 | 覆盖率、release 构建、本机安装冒烟通过；npm 生产依赖 0 漏洞；seek p95 未达标、CI 实跑、Rust 依赖审计与干净 VM/构建计时待 S6/S7 |
 
 ## 4. 测试与证据
 
@@ -97,20 +99,20 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 |---|---|
 | `cargo fmt --all -- --check` | 通过 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 |
-| `cargo test --workspace` | 65 个测试通过 |
+| `cargo test --workspace` | 68 个测试通过（2026-10-26 复跑） |
 | `npm run lint` | 通过 |
 | `npm test` | 24 个测试通过 |
 | `npm run build` | 通过 |
 | `npm run coverage` | 前端 81.38% 行，≥60% |
-| `cargo llvm-cov --workspace --summary-only` | Rust workspace 86.00% 行，≥70% |
+| `cargo llvm-cov --workspace --summary-only` | Rust workspace 87.09% 行，≥70% |
 
 关键 crate 行覆盖率：
 
 | crate | 行覆盖率 | 目标 |
 |---|---:|---:|
-| `chaptune-core` | 94.49% | ≥80% |
+| `chaptune-core` | 92.88% | ≥80% |
 | `chaptune-adapters` | 96.46% | ≥80% |
-| `chaptune-stream-proxy` | 86.65% | ≥80% |
+| `chaptune-stream-proxy` | 87.15% | ≥80% |
 | `chaptune-storage` | 92.45% | ≥80% |
 
 ### 4.2 原生 E2E
@@ -153,6 +155,40 @@ SHA256：
 
 打包工具：NSIS 3.13、WiX 3.14.1；Tauri 工具缓存位于 `%LOCALAPPDATA%\tauri`。MSI 使用 `zh-CN` 语言以支持中文产品名；`en-US` 的 1252 codepage 会拒绝中文字符串。
 
+### 4.4 S6 追加证据（2026-10-26）
+
+环境：Windows 11 开发机；`tauri-driver` + `msedgedriver 146.0.3856.109`；性能使用用户实际运行的 release 二进制 `target/release/chaptune.exe`（2026-10-24 构建），测试视频 `BV1Xdnc6jEbL`（6 章节）；所有探针 `muted=true`、`volume=0`。
+
+#### 4.4.1 10 分钟 soak
+
+- 时间：2026-10-24 11:49:38–11:59:46（本机时间）；41 个采样、17 次 seek、7 次切歌。
+- 2 次 `ended`（`currentTime=426.248707`，视频结尾）与 2 次 `paused_or_loading` 恢复（`currentTime≈426.1296`，`readyState=4`）是结尾预期行为，不是播放失败；无 `errorCode`。
+- 日志段共 60 行：0 个 `WARN`/`ERROR`、0 个 `panic`、0 个 `proxy_upstream_failed`、0 个 stream error；`shutdown_complete` 出现在 `11:59:46.094140Z`。
+- 退出后扫描：`mediaFiles=[]`、`existingCacheDirs=[]`、`secretPatterns=[]`、`ok=true`；四个预期 WebView2 媒体缓存目录均不存在。
+- 证据（本机临时目录，不入库）：`C:\Users\34355\AppData\Local\Temp\opencode\chaptune-soak.json`、`chaptune-soak-scan.json`。
+
+#### 4.4.2 性能基线
+
+脚本：`scripts/performance-smoke.mjs`。共 44 次启动，41 次成功完成启动→解析→首帧→seek→代理 Range→正常关闭；3 次（perf-2/5/18）在 30s 内未完成首帧或 seek，日志显示为媒体 CDN 连接/传输超时，未出现 panic。成功样本全部 `closed=true`、`muted=true`。
+
+| 指标 | 成功样本 | p95 | 目标 | 结论 |
+|---|---:|---:|---:|---|
+| 启动 | 41 | 885ms | ≤3000ms | 通过 |
+| 首帧（播放开始） | 41 | 1036ms | ≤5000ms | 通过 |
+| seek（20s 目标点） | 41 | 2328ms | ≤2000ms | **未通过** |
+| 代理 Range 总往返（含 CDN） | 41 | 2242ms | 仅参考 | 不作为纯代理开销 |
+| 解析（提交→完成） | 41 | 267ms | 无硬指标 | 参考 |
+| 代理纯开销（本机 loopback） | 20 | 约 0.66ms | ≤100ms | 通过 |
+
+补充：seek 中位数为 9ms；41 次中有 3 次超过 2s（最大 12.1s），另有 2 次首帧超过 2s（最大 13.1s）。41 次代理 Range 均返回 `206`，`Content-Range: bytes 0-1023/9337139`。网络抖动使 p95 被长尾拉高；AC-13/TC-16 的 seek p95 目标仍未满足，不能把本项记为通过。代理纯开销由 `cargo test -p chaptune-stream-proxy local_proxy_range_overhead_is_within_budget -- --nocapture` 的 20 次 loopback Range 样本测得，测试断言 p95<100ms。
+
+#### 4.4.3 依赖审计与构建
+
+- `npm audit --omit=dev --registry=https://registry.npmjs.org`：生产依赖 0 漏洞。
+- 完整 `npm audit`：5 个仅开发依赖告警（2 moderate、1 high、2 critical，位于 `vitest`/`tinypool`/`glob`）；因“不新增安装”约束及修复需要破坏性升级，未自动修复。
+- `cargo-deny`/`cargo-audit` 未安装；按“不新增安装”约束未执行 Rust 依赖审计，列为待办。
+- release 二进制和 NSIS/MSI 安装包已在本机生成；干净 Windows 10/11 VM、GitHub CI 实跑和干净构建计时仍未完成。
+
 ## 5. 偏差与决策记录
 
 | 项 | 决策 | 原因 |
@@ -174,12 +210,13 @@ SHA256：
 5. 系统休眠/恢复后的播放或明确错误。
 6. 真实 403/410/412 与过期流一次重试，不循环。
 7. 权限/无音频/畸形 JSON/WBI 错误映射。
-8. 10 分钟播放/seek/切歌不落盘 soak。
+8. 10 分钟播放/seek/切歌不落盘 soak：**本机已完成**（§4.4.1）；干净 VM 复跑仍待 S6。
 9. P-02 多 P + 章节混合真实样本（目前仅 fixture）。
-10. 干净 Windows 10/11 VM 的安装/卸载/启动冒烟（本机冒烟已通过）、性能 p95、CI 实跑与依赖审计。
+10. 性能：启动/首帧/代理纯开销 p95 已达标；**seek p95 2328ms 未达 2s**（§4.4.2）。干净 Windows 10/11 VM 的安装/卸载/启动冒烟（本机冒烟已通过）、CI 实跑、Rust 依赖审计与干净构建计时仍待 S6/S7。
 
 ## 7. 发布判定
 
 - S5 实现：**通过自测**。
 - S5 门禁：**条件通过**；S6 独立验收与 `CR-02` 关闭前不得发布。
+- S6 当前：soak/扫描、覆盖率、本机安装冒烟通过；**seek p95 未达标**，真实账号/权限/休眠/真实 403/410/412、干净 VM、CI 实跑、Rust 依赖审计仍未完成。
 - `0.1.0`：**禁止发布、打 tag、对外分发安装包**。

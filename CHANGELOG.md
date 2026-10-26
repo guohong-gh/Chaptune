@@ -17,6 +17,7 @@ All notable changes to Chaptune are documented here.
 - Frontend and Rust unit/integration tests, coverage thresholds, Windows CI, README and packaging configuration.
 - Local NSIS and zh-CN MSI installers with unsigned-build notes.
 - S5 implementation report with task/test evidence and CR-02 status.
+- S6 local performance harness, 10-minute soak evidence, no-media scan, and dependency-audit notes.
 
 ### Fixed
 
@@ -30,9 +31,11 @@ All notable changes to Chaptune are documented here.
 
 ### Known limitations
 
-- `CR-02` conditions are still open: real expired/revoked login, cross-domain Cookie checks, private/paid/region permission cases, full Cookie set, system sleep/restore, real 403/410/412, permission/no-audio/malformed-JSON/WBI mappings, and longer no-media soak.
+- `CR-02` conditions are still open: real expired/revoked login, cross-domain Cookie checks, private/paid/region permission cases, full Cookie set, system sleep/restore, real 403/410/412, and permission/no-audio/malformed-JSON/WBI mappings.
+- The 10-minute no-media soak passed locally; clean Windows 10/11 VM verification is still pending.
+- Local performance baseline: startup/first-frame/proxy-overhead p95 pass; seek p95 is 2328ms against a 2000ms target.
 - Installers are unsigned; NSIS install/start/uninstall smoke passed locally, but clean Windows 10/11 VM verification is still pending.
-- `0.1.0` must not be released until `CR-02` closes in S6.
+- `0.1.0` must not be released until `CR-02` closes in S6 and all Must acceptance criteria pass.
 
 ## [0.1.0] - not released
 

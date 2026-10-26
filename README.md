@@ -38,24 +38,25 @@ cargo fmt --all -- --check
 cargo llvm-cov --workspace --summary-only
 ```
 
-最近一次完整结果（2026-10-24）：
+最近一次完整结果（2026-10-26）：
 
 | 范围 | 行覆盖率 | 目标 |
 |---|---:|---:|
-| Rust workspace | 86.00% | ≥70% |
-| `chaptune-core` | 94.49% | ≥80% |
+| Rust workspace | 87.09% | ≥70% |
+| `chaptune-core` | 92.88% | ≥80% |
 | `chaptune-adapters` | 96.46% | ≥80% |
-| `chaptune-stream-proxy` | 86.65% | ≥80% |
+| `chaptune-stream-proxy` | 87.15% | ≥80% |
 | `chaptune-storage` | 92.45% | ≥80% |
 | 前端 | 81.38% | ≥60% |
 
-性能冒烟（需要本机已启动 `tauri-driver`，并使用 `target/debug/chaptune.exe`）：
+性能冒烟（需要本机已启动 `tauri-driver`）。推荐使用已构建的 release 二进制；debug 二进制需要同时运行 Vite 开发服务器：
 
 ```powershell
+$env:CHAPTUNE_APP = "target\release\chaptune.exe"
 node scripts/performance-smoke.mjs
 ```
 
-该脚本只测量本机启动、解析、首帧、seek 和代理 Range 往返，并强制 `muted=true`、`volume=0`；输出到临时目录，不记录签名 URL。它不替代 S6 参考机 p95 验收。
+该脚本测量本机启动、解析、首帧、seek 和代理 Range 往返，并强制 `muted=true`、`volume=0`；输出到临时目录，不记录签名 URL。它不替代 S6 参考机 p95 验收。当前本机基线：启动 p95 885ms、首帧 p95 1036ms、seek p95 2328ms（未达 2s 目标）、代理纯开销 p95 约 0.66ms；详见 `docs/15-s5-implementation-report.md` §4.4。
 
 10 分钟 soak 后可扫描媒体文件、WebView2 媒体缓存目录和日志敏感串：
 
