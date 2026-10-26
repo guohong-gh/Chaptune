@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::error::Error as _;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -51,7 +51,9 @@ impl Default for ProxyLimits {
 #[derive(Clone, Debug)]
 pub struct UpstreamDescriptor {
     pub url: Url,
+    pub fallback_urls: Vec<Url>,
     pub headers: HeaderMap,
+    pub mime_type: String,
     pub expires_at_ms: Option<i64>,
 }
 
@@ -207,6 +209,24 @@ impl ProxyHandle {
 
     pub fn register(&self, descriptor: UpstreamDescriptor) -> Result<StreamTicket, ProxyError> {
         validate_descriptor(&descriptor)?;
+        self.register_validated(descriptor)
+    }
+
+    /// Debug-only registration for the local mock E2E media server. Release
+    /// builds do not expose this path; production media must stay HTTPS.
+    #[cfg(debug_assertions)]
+    pub fn register_loopback(
+        &self,
+        descriptor: UpstreamDescriptor,
+    ) -> Result<StreamTicket, ProxyError> {
+        validate_loopback_descriptor(&descriptor)?;
+        self.register_validated(descriptor)
+    }
+
+    fn register_validated(
+        &self,
+        descriptor: UpstreamDescriptor,
+    ) -> Result<StreamTicket, ProxyError> {
         if descriptor
             .expires_at_ms
             .map(|ms| now_ms() >= ms)
@@ -366,44 +386,78 @@ async fn stream_handler(
     entry.touch();
     let _active_guard = ActiveGuard(entry.clone());
 
-    let mut request = state
-        .client
-        .request(
-            if method == Method::HEAD {
-                reqwest::Method::HEAD
-            } else {
-                reqwest::Method::GET
-            },
-            entry.descriptor.url.clone(),
-        )
-        .headers(entry.descriptor.headers.clone());
-    if let Some(range) = headers.get(http::header::RANGE) {
-        request = request.header(reqwest::header::RANGE, range);
-    }
-    request = request.header(reqwest::header::ACCEPT_ENCODING, "identity");
+    let mut candidates = Vec::with_capacity(1 + entry.descriptor.fallback_urls.len());
+    candidates.push(entry.descriptor.url.clone());
+    candidates.extend(entry.descriptor.fallback_urls.iter().cloned());
+    let mut upstream = None;
+    let mut upstream_url = entry.descriptor.url.clone();
+    for (index, url) in candidates.iter().enumerate() {
+        let is_last = index + 1 == candidates.len();
+        let mut request = state
+            .client
+            .request(
+                if method == Method::HEAD {
+                    reqwest::Method::HEAD
+                } else {
+                    reqwest::Method::GET
+                },
+                url.clone(),
+            )
+            .headers(entry.descriptor.headers.clone());
+        if let Some(range) = headers.get(http::header::RANGE) {
+            request = request.header(reqwest::header::RANGE, range);
+        }
+        request = request.header(reqwest::header::ACCEPT_ENCODING, "identity");
 
-    let upstream = match tokio::time::timeout(state.limits.first_byte_timeout, request.send()).await
-    {
-        Ok(Ok(response)) => response,
-        Ok(Err(error)) => {
-            tracing::warn!(
-                event = "proxy_upstream_failed",
-                timeout = error.is_timeout(),
-                connect = error.is_connect(),
-                request = error.is_request(),
-                source_type = error
-                    .source()
-                    .map(std::any::type_name_of_val)
-                    .unwrap_or("-")
-            );
-            drop(permit);
-            return status_response(StatusCode::BAD_GATEWAY, &headers);
+        match tokio::time::timeout(state.limits.first_byte_timeout, request.send()).await {
+            Ok(Ok(response)) if response.status().is_server_error() && !is_last => {
+                tracing::warn!(
+                    event = "proxy_upstream_fallback",
+                    status = response.status().as_u16(),
+                    attempt = index + 1
+                );
+                continue;
+            }
+            Ok(Ok(response)) => {
+                upstream = Some(response);
+                upstream_url = url.clone();
+                break;
+            }
+            Ok(Err(error)) => {
+                tracing::warn!(
+                    event = "proxy_upstream_failed",
+                    attempt = index + 1,
+                    timeout = error.is_timeout(),
+                    connect = error.is_connect(),
+                    request = error.is_request(),
+                    source_type = error
+                        .source()
+                        .map(std::any::type_name_of_val)
+                        .unwrap_or("-")
+                );
+                if !is_last {
+                    continue;
+                }
+                drop(permit);
+                return status_response(StatusCode::BAD_GATEWAY, &headers);
+            }
+            Err(_) => {
+                tracing::warn!(
+                    event = "proxy_upstream_failed",
+                    attempt = index + 1,
+                    first_byte_timeout = true
+                );
+                if !is_last {
+                    continue;
+                }
+                drop(permit);
+                return status_response(StatusCode::BAD_GATEWAY, &headers);
+            }
         }
-        Err(_) => {
-            tracing::warn!(event = "proxy_upstream_failed", first_byte_timeout = true);
-            drop(permit);
-            return status_response(StatusCode::BAD_GATEWAY, &headers);
-        }
+    }
+    let Some(upstream) = upstream else {
+        drop(permit);
+        return status_response(StatusCode::BAD_GATEWAY, &headers);
     };
     let status = upstream.status();
     tracing::debug!(event = "proxy_upstream_status", status = status.as_u16());
@@ -414,7 +468,7 @@ async fn stream_handler(
             .unwrap_or("-");
         tracing::info!(
             event = "diag_media_upstream",
-            host = entry.descriptor.url.host_str().unwrap_or("-"),
+            host = upstream_url.host_str().unwrap_or("-"),
             status = status.as_u16(),
             range = %range,
             client_cookie_present = headers.contains_key(http::header::COOKIE),
@@ -478,7 +532,9 @@ async fn stream_handler(
             response_headers.insert(name, value.clone());
         }
     }
-    response_headers.insert(CONTENT_TYPE, HeaderValue::from_static("audio/mp4"));
+    let content_type = HeaderValue::from_str(&entry.descriptor.mime_type)
+        .unwrap_or_else(|_| HeaderValue::from_static("audio/mp4"));
+    response_headers.insert(CONTENT_TYPE, content_type);
     response_headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response_headers.insert(PRAGMA, HeaderValue::from_static("no-cache"));
     add_cors(&headers, &mut response_headers);
@@ -501,6 +557,7 @@ async fn stream_handler(
         .to_owned();
     tracing::debug!(
         event = "proxy_stream_start",
+        host = upstream_url.host_str().unwrap_or("-"),
         status = status.as_u16(),
         range = %range,
         content_length = upstream.content_length().unwrap_or(0),
@@ -576,11 +633,52 @@ impl Drop for ActiveGuard {
 }
 
 fn validate_descriptor(descriptor: &UpstreamDescriptor) -> Result<(), ProxyError> {
-    if descriptor.url.scheme() != "https"
-        || descriptor.url.host_str().is_none()
-        || !descriptor.url.username().is_empty()
-        || descriptor.url.password().is_some()
-        || descriptor.url.fragment().is_some()
+    validate_urls(descriptor, "https", false)?;
+    validate_common(descriptor)
+}
+
+#[cfg(debug_assertions)]
+fn validate_loopback_descriptor(descriptor: &UpstreamDescriptor) -> Result<(), ProxyError> {
+    validate_urls(descriptor, "http", true)?;
+    validate_common(descriptor)
+}
+
+fn validate_urls(
+    descriptor: &UpstreamDescriptor,
+    scheme: &str,
+    require_loopback: bool,
+) -> Result<(), ProxyError> {
+    for url in std::iter::once(&descriptor.url).chain(descriptor.fallback_urls.iter()) {
+        if url.scheme() != scheme
+            || url.host_str().is_none()
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.fragment().is_some()
+        {
+            return Err(ProxyError::InvalidRegistration);
+        }
+        if require_loopback && !is_loopback_url(url) {
+            return Err(ProxyError::InvalidRegistration);
+        }
+    }
+    Ok(())
+}
+
+fn is_loopback_url(url: &Url) -> bool {
+    url.host_str()
+        .map(|host| {
+            host.eq_ignore_ascii_case("localhost")
+                || host
+                    .parse::<IpAddr>()
+                    .map(|address| address.is_loopback())
+                    .unwrap_or(false)
+        })
+        .unwrap_or(false)
+}
+
+fn validate_common(descriptor: &UpstreamDescriptor) -> Result<(), ProxyError> {
+    if !descriptor.mime_type.starts_with("audio/")
+        || HeaderValue::from_str(&descriptor.mime_type).is_err()
     {
         return Err(ProxyError::InvalidRegistration);
     }

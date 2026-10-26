@@ -15,12 +15,13 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 - Bilibili 适配器完成 BV URL 校验、`view` 元数据、`player/v2` 章节、`playurl` 最高码率 AAC/fMP4 音频选择；UI 不直接调用 B 站 API。
 - 本地 Rust 流代理使用随机端口和 128-bit 能力 token，支持 Range/HEAD/416/CORS/取消/并发上限，不向客户端暴露上游签名 URL。
 - SQLite 元数据/设置、Windows 凭据管理器 Cookie 存储、日志脱敏、WebView2 媒体缓存清理均已接线。
-- 前端 24 个测试、Rust 68 个测试通过；Rust workspace 行覆盖率 85.95%，前端 81.38%，关键 crate 均 ≥80%。
+- 前端 24 个测试、Rust 71 个测试通过；Rust workspace 行覆盖率 85.77%（core 97.86%、adapters 93.42%、stream-proxy 87.25%、storage 92.45%），前端 81.38%，关键 crate 均 ≥80%。
 - 本地已生成 NSIS 与 zh-CN MSI 安装包；NSIS 静默安装/启动/卸载冒烟已在本机通过；干净 Windows 10/11 VM 验收仍属 S6。
 - 10 分钟 soak 已在本机完成：41 个采样、17 次 seek、7 次切歌；2 次视频结束 `ended` 与 2 次结束前暂停恢复为预期行为；0 次代理上游失败/流错误/panic；退出后媒体缓存目录与 TEMP 媒体文件均为 0。
-- 性能基线已采 44 次（41 次成功）：启动 p95 885ms、首帧 p95 1036ms 达标；seek p95 2328ms 未达 2s 目标；本机代理纯开销 p95 约 0.66ms 达标。
+- 性能基线 2026-10-26 重建后采样 25 次全部成功：启动 p95 1026ms、首帧 p95 803ms、seek p95 538ms 均达标；本机代理纯开销 p95 约 0.66ms 达标。旧 44 次基线的 seek 长尾已定位为 mcdn 响应头延迟，并通过官方 backupUrl 镜像偏好 + 回退修复。
+- Mock 全链路 E2E 连续 3 次通过（debug-only、无真实网络/Cookie/媒体文件）；真实网络 E2E 连续 6 次通过。
 
-**发布结论：不发布。** `CR-02` 的真实登录过期、真实账号跨域/完整 Cookie（代理/媒体哨兵已通过）、私密/付费/地区、系统休眠、真实 403/410/412、权限/无音频/畸形 JSON/WBI 尚未关闭；性能 seek p95 仍未达标，干净 VM 与 CI 实跑仍未完成。
+**发布结论：不发布。** `CR-02` 的真实登录过期、真实账号跨域/完整 Cookie（代理/媒体哨兵已通过）、私密/付费/地区、系统休眠、真实 403/410/412、权限/无音频/畸形 JSON/WBI 尚未关闭；干净 VM 与 CI 实跑仍未完成。
 
 ## 2. 实现落点
 
@@ -76,20 +77,20 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 | T-23 设置持久化 | 完成 | 自动下一段默认 true；重启保留 |
 | T-24 错误 UX/缓存清理 | 完成 | 错误码中文；无下载入口；启动/退出清理 |
 | T-25 CI/文档/许可证 | 完成 | `.github/workflows/ci.yml`、README、CHANGELOG、CONTRIBUTING、MIT；CI 尚未在 GitHub 实跑 |
-| T-26 mock 全链路 E2E | 部分 | 原生 tauri-driver 真实网络 E2E 连续 6 次通过；未实现 mock 全链路 3 次 |
-| T-27 性能脚本/基准 | 部分（启动/首帧/代理开销达标；seek p95 未达标） | `scripts/performance-smoke.mjs` 44 次采样本机 release 二进制；启动 p95 885ms、首帧 p95 1036ms、seek p95 2328ms（目标 2s）、代理 Range 总往返 p95 2242ms（含 CDN）、代理纯开销 p95 约 0.66ms；详见 §4.4 |
+| T-26 mock 全链路 E2E | 完成 | 新增 debug-only `--mock-e2e` + `scripts/mock-e2e.mjs`；连续 3 次通过，解析 3 段、播放、seek、自动下一段、切歌、关闭；全程无真实网络/Cookie，音频探针 `muted=true`、`volume=0`；见 §4.4.5 |
+| T-27 性能脚本/基准 | 完成 | `scripts/performance-smoke.mjs` 25 次新样本（release）：启动 p95 1026ms、首帧 p95 803ms、seek p95 538ms、代理 Range 总往返 p95 233ms（含 CDN）、代理纯开销 p95 约 0.66ms；seek 0/25 超过 2s；`docs/evidence/s6-performance/summary.json`；见 §4.4.2/§4.4.6 |
 | T-28 安全/日志/不落盘自动化 | 部分（soak/扫描完成；跨域真机待 CR-02） | 10 分钟 soak 完成；退出后 WebView2 四个媒体缓存目录缺失、TEMP 无媒体、日志无敏感串；跨域 Cookie 真机检查仍待 S6 |
 | T-29 Windows 打包 | 完成（本机安装冒烟）/待 S6（干净 VM） | NSIS `聆章_0.1.0_x64-setup.exe`、MSI `聆章_0.1.0_x64_zh-CN.msi` 已生成；NSIS 静默安装→启动→正常关闭→卸载通过；未签名；干净 VM 安装/卸载待 S6 |
 | T-30 core/ID/TrackBuilder 测试 | 完成 | 分支/边界/属性测试 |
 | T-31 adapter 集成/fixture | 完成 | mock API；元数据/章节/DASH/错误映射 |
-| T-32 proxy 集成/安全/上限 | 完成 | Range/SSRF/并发/内存/abort 测试；新增 412 映射与本地 Range 开销 p95<100ms 断言；代理覆盖率 85.06% |
+| T-32 proxy 集成/安全/上限 | 完成 | Range/SSRF/并发/内存/abort 测试；新增 412 映射、CDN 备份回退与本地 Range 开销 p95<100ms 断言；代理覆盖率 87.25% |
 | T-33 storage 集成 | 完成 | 临时 DB；迁移/幂等/离线/ID 稳定/无孤儿 |
 | T-34 auth/log 安全 | 完成 | 凭据库 sentinel；日志脱敏；无明文 |
 | T-35 前端单测/组件/可访问性 | 完成 | 24 个测试；状态机/seek/end/UI/键盘 |
-| T-36 mock E2E 3 次 | 部分 | 原生真实网络 E2E 6 次连续通过；mock 3 次待 S6 |
+| T-36 mock E2E 3 次 | 完成 | 原生真实网络 E2E 6 次连续通过；mock 全链路 3/3 通过，见 §4.4.5 |
 | T-37 真实网络/登录/CR-02 | 部分 | 公开视频解析/播放/seek 通过；登录过期/权限/地区/完整 Cookie 待 S6 |
 | T-38 不落盘/安全/缓存扫描 | 完成（本机） | 10 分钟 soak 后 `mediaFiles=[]`、`existingCacheDirs=[]`、`secretPatterns=[]`；`shutdown_complete`；干净 VM 仍待 S6 |
-| T-39 性能/覆盖率/干净构建/依赖 | 部分 | 覆盖率、release 构建、干净构建 116s、本机安装冒烟通过；npm 生产依赖 0 漏洞；Rust Windows target OSV 审计 0 漏洞；seek p95 未达标、CI 实跑与干净 VM 待 S6/S7 |
+| T-39 性能/覆盖率/干净构建/依赖 | 部分（性能已达标；CI/VM 待办） | 覆盖率、release 构建、干净构建 116s、本机安装冒烟通过；npm 生产依赖 0 漏洞；Rust Windows target OSV 审计 0 漏洞；seek p95 538ms 已达标；CI 实跑与干净 VM 待 S6/S7 |
 
 ## 4. 测试与证据
 
@@ -99,21 +100,22 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 |---|---|
 | `cargo fmt --all -- --check` | 通过 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 |
-| `cargo test --workspace` | 68 个测试通过（2026-10-26 复跑） |
+| `cargo test --workspace` | 71 个测试通过（2026-10-26 复跑） |
 | `npm run lint` | 通过 |
 | `npm test` | 24 个测试通过 |
 | `npm run build` | 通过 |
 | `npm run coverage` | 前端 81.38% 行，≥60% |
-| `cargo llvm-cov --workspace --summary-only` | Rust workspace 85.95% 行，≥70% |
+| `cargo llvm-cov --workspace --summary-only` | Rust workspace 85.77% 行，≥70% |
 
 关键 crate 行覆盖率：
 
 | crate | 行覆盖率 | 目标 |
 |---|---:|---:|
-| `chaptune-core` | 92.88% | ≥80% |
-| `chaptune-adapters` | 95.54% | ≥80% |
-| `chaptune-stream-proxy` | 85.06% | ≥80% |
+| `chaptune-core` | 97.86% | ≥80% |
+| `chaptune-adapters` | 93.42% | ≥80% |
+| `chaptune-stream-proxy` | 87.25% | ≥80% |
 | `chaptune-storage` | 92.45% | ≥80% |
+| `chaptune-auth-vault` | 85.00% | ≥80% |
 
 ### 4.2 原生 E2E
 
@@ -157,7 +159,7 @@ SHA256：
 
 ### 4.4 S6 追加证据（2026-10-26）
 
-环境：Windows 11 开发机；`tauri-driver` + `msedgedriver 146.0.3856.109`；性能使用用户实际运行的 release 二进制 `target/release/chaptune.exe`（2026-10-24 构建），测试视频 `BV1Xdnc6jEbL`（6 章节）；所有探针 `muted=true`、`volume=0`。
+环境：Windows 11 开发机；`tauri-driver` + `msedgedriver 146.0.3856.109`；性能使用 2026-10-26 重建的 release 二进制 `target/release/chaptune.exe`，测试视频 `BV1Xdnc6jEbL`（6 章节）；所有探针 `muted=true`、`volume=0`。
 
 #### 4.4.1 10 分钟 soak
 
@@ -167,20 +169,19 @@ SHA256：
 - 退出后扫描：`mediaFiles=[]`、`existingCacheDirs=[]`、`secretPatterns=[]`、`ok=true`；四个预期 WebView2 媒体缓存目录均不存在。
 - 证据（本机临时目录，不入库）：`C:\Users\34355\AppData\Local\Temp\opencode\chaptune-soak.json`、`chaptune-soak-scan.json`。
 
-#### 4.4.2 性能基线
+#### 4.4.2 性能基线（2026-10-26 优化后）
 
-脚本：`scripts/performance-smoke.mjs`。共 44 次启动，41 次成功完成启动→解析→首帧→seek→代理 Range→正常关闭；3 次（perf-2/5/18）在 30s 内未完成首帧或 seek，日志显示为媒体 CDN 连接/传输超时，未出现 panic。成功样本全部 `closed=true`、`muted=true`。
+脚本：`scripts/performance-smoke.mjs`。旧基线 44 次（41 成功）曾测得 seek p95 2328ms；日志显示长尾来自 B 站 `mcdn.bilivideo.cn` 的响应头延迟（部分请求 8–10s），不是本地代理。随后改为：当 playurl 的 `baseUrl` 为 mcdn 时，优先使用官方 `backupUrl` 中的非 mcdn 镜像，并保留原 URL 作为失败回退；代理在 5xx/网络错误时尝试下一个候选。2026-10-26 重建 release 后连续采样 25 次，25 次全部完成启动→解析→首帧→seek→代理 Range→正常关闭，0 次超过 2s。代理日志中的 `proxy_stream_start host` 为 `edge.mountaintoys.cn`（B 站返回的官方备份域），不再是 mcdn。
 
 | 指标 | 成功样本 | p95 | 目标 | 结论 |
 |---|---:|---:|---:|---|
-| 启动 | 41 | 885ms | ≤3000ms | 通过 |
-| 首帧（播放开始） | 41 | 1036ms | ≤5000ms | 通过 |
-| seek（20s 目标点） | 41 | 2328ms | ≤2000ms | **未通过** |
-| 代理 Range 总往返（含 CDN） | 41 | 2242ms | 仅参考 | 不作为纯代理开销 |
-| 解析（提交→完成） | 41 | 267ms | 无硬指标 | 参考 |
+| 启动 | 25 | 1026ms | ≤3000ms | 通过 |
+| 首帧（播放开始） | 25 | 803ms | ≤5000ms | 通过 |
+| seek（20s 目标点） | 25 | 538ms | ≤2000ms | 通过 |
+| 代理 Range 总往返（含 CDN） | 25 | 233ms | 仅参考 | 不作为纯代理开销 |
 | 代理纯开销（本机 loopback） | 20 | 约 0.66ms | ≤100ms | 通过 |
 
-补充：seek 中位数为 9ms；41 次中有 3 次超过 2s（最大 12.1s），另有 2 次首帧超过 2s（最大 13.1s）。41 次代理 Range 均返回 `206`，`Content-Range: bytes 0-1023/9337139`。网络抖动使 p95 被长尾拉高；AC-13/TC-16 的 seek p95 目标仍未满足，不能把本项记为通过。代理纯开销由 `cargo test -p chaptune-stream-proxy local_proxy_range_overhead_is_within_budget -- --nocapture` 的 20 次 loopback Range 样本测得，测试断言 p95<100ms。
+补充：seek 中位数为 527ms，最大 541ms，0/25 超过 2s；25 次代理 Range 均返回 `206`，`Content-Range: bytes 0-1023/9337139`。原始 25 条样本与 p95 汇总见 `docs/evidence/s6-performance/summary.json`。代理纯开销仍由 `cargo test -p chaptune-stream-proxy local_proxy_range_overhead_is_within_budget -- --nocapture` 的 20 次 loopback Range 样本测得，测试断言 p95<100ms。
 
 #### 4.4.3 依赖审计与构建
 
@@ -192,12 +193,30 @@ SHA256：
 
 #### 4.4.4 无安装诊断模式与跨域 Cookie 哨兵检查
 
-- 目的：S6 真机排查不安装 Fiddler/Charles 等抓包工具；诊断模式只记录请求 host、API 路径、HTTP/API 状态码、Range，以及 `cookie_present`、`client_cookie_present`、`upstream_cookie_present` 三个布尔值。不记录 Cookie/SESSDATA、query 参数、签名 URL、响应体或媒体字节。
+- 目的：S6 真机排查不安装 Fiddler/Charles 等抓包工具；诊断模式只记录请求 host、API 路径、HTTP/API 状态码、Range，以及 `cookie_present`、`client_cookie_present`、`upstream_cookie_present` 三个布尔值；`/x/web-interface/nav` 额外记录 `is_login=Some(true/false)`，用于区分“Cookie 已保存但登录校验未通过”。不记录 Cookie/SESSDATA、query 参数、签名 URL、响应体或媒体字节。
 - 启动与查看：双击 `scripts\run-diagnostics.cmd`（等价于 `chaptune.exe --diagnostics`），操作后关闭应用，再双击 `scripts\show-diagnostics.cmd`。日志位于 `%APPDATA%\com.chaptune.app\logs\chaptune.log`。诊断默认关闭，不影响正常日志；性能基线使用关闭诊断的正常路径，本次改动只增加诊断日志分支，不改变播放/代理行为。
 - 自动哨兵：`node scripts\diagnostics-smoke.mjs`（需要已启动 `tauri-driver` 和 `msedgedriver`，并使用 release 构建）。脚本先确认应用里没有已保存的 Cookie；若有真实 Cookie 会中止，绝不覆盖/清除真实凭据。随后导入固定假 Cookie、解析公开视频 `BV1Xdnc6jEbL`、静音播放、读取诊断日志、清除假 Cookie。
 - 2026-10-26 04:37 本机结果：13 条诊断行；`api.bilibili.com` 的 nav/view/player/playurl 请求均为 `cookie_present=true`；媒体上游 `mcdn.bilivideo.cn` 为 `client_cookie_present=false`、`upstream_cookie_present=false`；断言 `ok=true`。退出后 `shutdown_complete`，四个 WebView2 媒体缓存目录均不存在，TEMP 无媒体文件，日志无 `SESSDATA`/假哨兵/`bili_jct`，凭据库无 `chaptune` 条目。
 - 结论：代理链路“API 携带 Cookie、媒体上游不携带 Cookie”的运行时哨兵检查通过，覆盖 `CR-02` 跨域条件中的代理/媒体链路；真实账号完整 Cookie、重定向到其他域名以及登录过期/权限等 TC-23 真机项仍待用户本机执行，因此 TC-23 与 `CR-02` 仍不能整体签字关闭。
 - 诊断模式加入后重新构建了未打包的 `target/release/chaptune.exe`；现有 NSIS/MSI 安装包未重新打包，仍是此前本机验证产物，`CR-02` 关闭前不得分发。若要用安装包验证诊断模式，需重新打包并复测安装冒烟。
+- 2026-10-26 复跑 `diagnostics-smoke.mjs` 时检测到应用凭据库已有 Cookie，脚本按设计中止，未覆盖/清除任何真实凭据；因此 `is_login` 字段尚未在真实账号日志中复核。真实账号复测时应在 UI 查看“已登录 B 站账号/登录校验未通过”，并记录操作顺序；不得在聊天中提供 Cookie/SESSDATA。
+
+#### 4.4.5 Mock 全链路 E2E（T-36/TC-29）
+
+- 目的：在没有真实 B 站网络、真实 Cookie 和真实媒体文件的情况下，验证 Tauri UI→命令→`AppService`→代理→媒体 Range→播放器状态机的完整链路。
+- 实现：`src-tauri` 新增 debug-only `mock-e2e` feature；`--mock-e2e` 使用内存 store/vault、mock adapter 和 OS 随机 loopback 端口上的内存 WAV 服务。代理新增 debug-only `register_loopback`，release 构建不包含该路径；生产仍只允许 HTTPS 媒体。媒体 MIME 由 adapter descriptor 经 `PlaybackSource` 传到代理（mock 为 `audio/wav`，生产为 `audio/mp4`），代理只接受 `audio/*`，不靠前端猜测。
+- 运行：先启动 `tauri-driver` 和 Vite（debug 构建需要），再执行：
+  `cargo build -p chaptune --features mock-e2e`
+  `node scripts/mock-e2e.mjs`
+- 2026-10-26 结果：连续 3 次全部通过。每次断言：解析 3 段、首段播放且 `muted=true`/`volume=0`、seek 到 1.5s、自动下一段到第 2 段、点击第 3 段、无错误横幅、正常关闭；每次日志有 `mock_e2e_ready`、6 条 `mock_media_served`、`shutdown_complete`，0 条代理失败/敏感串。
+- 证据：`docs/evidence/s6-mock-e2e/summary.json`、`run-1.png`–`run-3.png` 与 `no-media-scan.json`；3 次运行后按测试窗口（`-Since 2026-10-26T13:47:08+08:00 -Until 2026-10-26T13:47:30+08:00`）扫描 `mediaFiles=[]`、`existingCacheDirs=[]`、`secretPatterns=[]`、`ok=true`。扫描时其他项目在 `%TEMP%` 留下的 `mcvt-e2e`/`pytest-of-34355` WAV 不属于本应用，已用明确测试时间窗排除；未删除任何用户文件。
+
+#### 4.4.6 seek p95 分析与 CDN 备份偏好
+
+- 旧 44 次基线中 3 次 seek 超过 2s（最大 12.1s）；代理日志显示慢请求在等待上游响应头，`proxy_upstream_failed timeout=true connect=true` 与 8–10s 的 `proxy_stream_start` 同时出现。用 `curl` 对同一 playurl 样本复测：mcdn 的 `time_starttransfer` 可到 2.5–7.6s，而官方 `backupUrl` 的 `upos`/`edge` 镜像约 0.3–0.5s。
+- 修复：`select_audio_urls` 解析官方 `backupUrl`；当 `baseUrl` 是 `mcdn.bilivideo.cn` 时优先非 mcdn 镜像，原 base 保留为回退；代理候选列表在 5xx/网络错误时顺序尝试，成功后才建立播放流。只对当前曲目、当前请求生效，不预取下一段，不改变 Cookie 作用域。
+- 复测：25 次 release 样本全部成功，seek p95 538ms（中位 527ms，最大 541ms，0/25 >2s）；启动 p95 1026ms、首帧 p95 803ms、代理 Range 总往返 p95 233ms。证据见 `docs/evidence/s6-performance/summary.json`。
+- 结论：AC-13/TC-16 的 seek p95 目标在本机本次采样中通过；仍需在干净参考机/干净 VM 复测并记录环境，不能把开发机结果当作最终签字。
 
 ## 5. 偏差与决策记录
 
@@ -222,11 +241,11 @@ SHA256：
 7. 权限/无音频/畸形 JSON/WBI 错误映射。
 8. 10 分钟播放/seek/切歌不落盘 soak：**本机已完成**（§4.4.1）；干净 VM 复跑仍待 S6。
 9. P-02 多 P + 章节混合真实样本（目前仅 fixture）；2026-10-26 抽查 `BV1SknF6KE5g`（4P）与 `BV11XhF6REBv`（49P 的前 10P）各页 `view_points=0`，仍未找到混合样本。
-10. 性能：启动/首帧/代理纯开销 p95 已达标；**seek p95 2328ms 未达 2s**（§4.4.2）。干净构建 116s、Rust Windows target 依赖审计 0 漏洞已完成；干净 Windows 10/11 VM 的安装/卸载/启动冒烟（本机冒烟已通过）与 CI 实跑仍待 S6/S7。
+10. 性能：启动/首帧/seek/代理纯开销 p95 在本机 25 次新样本中均已达标（§4.4.2）；干净构建 116s、Rust Windows target 依赖审计 0 漏洞已完成；干净 Windows 10/11 VM 的安装/卸载/启动冒烟（本机冒烟已通过）与 CI 实跑仍待 S6/S7。
 
 ## 7. 发布判定
 
 - S5 实现：**通过自测**。
 - S5 门禁：**条件通过**；S6 独立验收与 `CR-02` 关闭前不得发布。
-- S6 当前：soak/扫描、覆盖率、干净构建、本机安装冒烟、Rust Windows target 依赖审计、跨域 Cookie 代理哨兵检查通过；**seek p95 未达标**，真实账号/权限/休眠/真实 403/410/412、真实账号完整 Cookie/重定向、干净 VM、CI 实跑仍未完成。
+- S6 当前：soak/扫描、覆盖率、干净构建、本机安装冒烟、Rust Windows target 依赖审计、跨域 Cookie 代理哨兵检查、mock 全链路 3 次与 seek p95 复测通过；真实账号/权限/休眠/真实 403/410/412、真实账号完整 Cookie/重定向、干净 VM、CI 实跑仍未完成。
 - `0.1.0`：**禁止发布、打 tag、对外分发安装包**。

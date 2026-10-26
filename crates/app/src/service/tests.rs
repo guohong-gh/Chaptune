@@ -201,6 +201,9 @@ impl SourceAdapter for FakeAdapter {
             upstream_url: "https://media.example.test/audio.m4s"
                 .parse()
                 .expect("valid URL"),
+            fallback_urls: vec!["https://backup.example.test/audio.m4s"
+                .parse()
+                .expect("valid URL")],
             headers: Default::default(),
             mime_type: "audio/mp4".to_string(),
             expires_at_ms: if expired { Some(now_ms() - 1) } else { None },

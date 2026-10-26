@@ -1,5 +1,6 @@
 param(
     [datetime]$Since = (Get-Date).AddMinutes(-15),
+    [datetime]$Until = [datetime]::MaxValue,
     [string]$LogPath = (Join-Path $env:APPDATA "com.chaptune.app\logs\chaptune.log"),
     [string]$WebViewData = (Join-Path $env:LOCALAPPDATA "com.chaptune.app\EBWebView"),
     [string]$OutPath = (Join-Path $env:TEMP "chaptune-no-media-scan.json")
@@ -23,6 +24,7 @@ $mediaFiles = @(
         Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue |
             Where-Object {
                 $_.LastWriteTime -ge $Since -and
+                $_.LastWriteTime -le $Until -and
                 $mediaExtensions -contains $_.Extension.ToLowerInvariant()
             } |
             Select-Object FullName, Length, LastWriteTime
@@ -61,6 +63,7 @@ if (Test-Path -LiteralPath $LogPath) {
 
 $result = [ordered]@{
     since = $Since.ToString("o")
+    until = if ($Until -eq [datetime]::MaxValue) { $null } else { $Until.ToString("o") }
     mediaFiles = @($mediaFiles)
     cacheDirs = @($cacheDirs)
     existingCacheDirs = @($existingCacheDirs)

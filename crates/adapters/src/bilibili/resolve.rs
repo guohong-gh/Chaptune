@@ -175,7 +175,7 @@ pub async fn resolve_audio_stream(
             ],
         )
         .await?;
-    let upstream_url = select_audio_url(&value)?;
+    let (upstream_url, fallback_urls) = select_audio_urls(&value)?;
     let mut headers = HeaderMap::new();
     headers.insert(
         REFERER,
@@ -184,13 +184,14 @@ pub async fn resolve_audio_stream(
     headers.insert(USER_AGENT, HeaderValue::from_static(UA));
     Ok(AudioStreamDescriptor {
         upstream_url,
+        fallback_urls,
         headers,
         mime_type: "audio/mp4".to_string(),
         expires_at_ms: None,
     })
 }
 
-fn select_audio_url(value: &serde_json::Value) -> Result<url::Url, AppError> {
+fn select_audio_urls(value: &serde_json::Value) -> Result<(url::Url, Vec<url::Url>), AppError> {
     let audio_items = value
         .get("dash")
         .and_then(|dash| dash.get("audio"))
@@ -198,7 +199,7 @@ fn select_audio_url(value: &serde_json::Value) -> Result<url::Url, AppError> {
         .ok_or_else(|| AppError::new(ErrorCode::NoAudioTrack))?;
 
     let mut had_audio_candidate = false;
-    let mut candidates: Vec<(i64, url::Url)> = Vec::new();
+    let mut candidates: Vec<(i64, url::Url, Vec<url::Url>)> = Vec::new();
     for item in audio_items {
         let codecs = item
             .get("codecs")
@@ -222,35 +223,86 @@ fn select_audio_url(value: &serde_json::Value) -> Result<url::Url, AppError> {
         else {
             continue;
         };
-        let Ok(upstream_url) = url::Url::parse(url) else {
+        let Some(upstream_url) = parse_media_url(url) else {
             continue;
         };
-        if upstream_url.scheme() != "https"
-            || upstream_url.host_str().is_none()
-            || !upstream_url.username().is_empty()
-            || upstream_url.password().is_some()
-            || upstream_url.fragment().is_some()
-        {
-            continue;
-        }
+        let backups = item
+            .get("backupUrl")
+            .or_else(|| item.get("backup_url"))
+            .map(|value| {
+                let values: Vec<&str> = match value {
+                    serde_json::Value::String(url) => vec![url.as_str()],
+                    serde_json::Value::Array(urls) => {
+                        urls.iter().filter_map(|url| url.as_str()).collect()
+                    }
+                    _ => Vec::new(),
+                };
+                values
+                    .into_iter()
+                    .filter_map(parse_media_url)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
         let bandwidth = item
             .get("bandwidth")
             .and_then(|value| value.as_i64())
             .unwrap_or(0);
-        candidates.push((bandwidth, upstream_url));
+        candidates.push((bandwidth, upstream_url, backups));
     }
-    candidates.sort_by_key(|(bandwidth, _)| std::cmp::Reverse(*bandwidth));
-    candidates
-        .into_iter()
-        .next()
-        .map(|(_, url)| url)
-        .ok_or_else(|| {
-            AppError::new(if had_audio_candidate {
-                ErrorCode::ApiChanged
-            } else {
-                ErrorCode::NoAudioTrack
-            })
+    candidates.sort_by_key(|(bandwidth, _, _)| std::cmp::Reverse(*bandwidth));
+    let (_, base_url, backups) = candidates.into_iter().next().ok_or_else(|| {
+        AppError::new(if had_audio_candidate {
+            ErrorCode::ApiChanged
+        } else {
+            ErrorCode::NoAudioTrack
         })
+    })?;
+    Ok(prefer_stable_mirror(base_url, backups))
+}
+
+fn parse_media_url(value: &str) -> Option<url::Url> {
+    let url = url::Url::parse(value).ok()?;
+    if url.scheme() != "https"
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    Some(url)
+}
+
+/// Bilibili often returns a `mcdn.bilivideo.cn` URL as `baseUrl` and stable
+/// `upos-sz-mirror` hosts in `backupUrl`. The mcdn host intermittently delays
+/// response headers for several seconds; prefer an official backup as primary
+/// when the base is mcdn, while keeping the original base in the fallback list.
+fn prefer_stable_mirror(base: url::Url, backups: Vec<url::Url>) -> (url::Url, Vec<url::Url>) {
+    let is_mcdn = |url: &url::Url| {
+        url.host_str()
+            .map(|host| host.ends_with(".mcdn.bilivideo.cn") || host == "mcdn.bilivideo.cn")
+            .unwrap_or(false)
+    };
+    if !is_mcdn(&base) {
+        let fallbacks = dedupe_fallbacks(backups, &base);
+        return (base, fallbacks);
+    }
+    let mut backups = backups;
+    if let Some(index) = backups.iter().position(|url| !is_mcdn(url)) {
+        let primary = backups.remove(index);
+        backups.insert(0, base);
+        let fallbacks = dedupe_fallbacks(backups, &primary);
+        return (primary, fallbacks);
+    }
+    let fallbacks = dedupe_fallbacks(backups, &base);
+    (base, fallbacks)
+}
+
+fn dedupe_fallbacks(mut urls: Vec<url::Url>, primary: &url::Url) -> Vec<url::Url> {
+    let mut seen = std::collections::HashSet::new();
+    seen.insert(primary.as_str().to_string());
+    urls.retain(|url| seen.insert(url.as_str().to_string()));
+    urls
 }
 
 fn number_to_ms(value: Option<&serde_json::Value>) -> Option<i64> {

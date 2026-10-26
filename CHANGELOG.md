@@ -18,7 +18,9 @@ All notable changes to Chaptune are documented here.
 - Local NSIS and zh-CN MSI installers with unsigned-build notes.
 - S5 implementation report with task/test evidence and CR-02 status.
 - S6 local performance harness, 10-minute soak evidence, no-media scan, and dependency-audit notes.
-- No-install diagnostics mode (`--diagnostics`, `scripts/run-diagnostics.cmd`, `scripts/show-diagnostics.cmd`) that logs hosts/status/Range/Cookie-presence booleans without Cookie values or signed URLs, plus a fake-Cookie cross-domain sentinel smoke script.
+- No-install diagnostics mode (`--diagnostics`, `scripts/run-diagnostics.cmd`, `scripts/show-diagnostics.cmd`) that logs hosts/status/Range/Cookie-presence booleans and nav `is_login` without Cookie values or signed URLs, plus a fake-Cookie cross-domain sentinel smoke script.
+- Debug-only mock full-chain E2E (`--features mock-e2e`, `scripts/mock-e2e.mjs`) with in-memory store/vault, mock adapter, loopback silent WAV server, MIME propagation and 3-run evidence writer; no real network, Cookie or media file.
+- Official `backupUrl` CDN preference when playurl `baseUrl` is mcdn, with ordered proxy fallback on 5xx/network failure to reduce seek tail latency.
 
 ### Fixed
 
@@ -29,12 +31,13 @@ All notable changes to Chaptune are documented here.
 - Empty `SESSDATA=` values are rejected instead of being stored as a credential.
 - Media proxy uses HTTP/1.1 and TCP no-delay to avoid intermittent Bilibili CDN HTTP/2 stream resets/stalls.
 - Proxy diagnostics record status, Range, byte counts, content encoding and error class without logging signed URLs.
+- Seek p95 tail latency reduced by preferring official non-mcdn backup URLs and retrying an alternate candidate; 25-run local release baseline now has seek p95 538ms (0/25 over 2s).
 
 ### Known limitations
 
 - `CR-02` conditions are still open: real expired/revoked login, real-account full-Cookie/cross-domain checks (the proxy/media sentinel check passed), private/paid/region permission cases, system sleep/restore, real 403/410/412, and permission/no-audio/malformed-JSON/WBI mappings.
 - The 10-minute no-media soak passed locally; clean Windows 10/11 VM verification is still pending.
-- Local performance baseline: startup/first-frame/proxy-overhead p95 pass; seek p95 is 2328ms against a 2000ms target.
+- Local 25-run performance baseline passes startup/first-frame/seek/proxy-overhead p95; clean reference-machine/VM performance verification is still pending.
 - Rust Windows target OSV audit found 0 vulnerabilities; the all-target graph still contains Linux-only GTK/WebKitGTK advisories (`glib`, `proc-macro-error`) that are not built on Windows.
 - Installers are unsigned; NSIS install/start/uninstall smoke passed locally, but clean Windows 10/11 VM verification is still pending.
 - `0.1.0` must not be released until `CR-02` closes in S6 and all Must acceptance criteria pass.

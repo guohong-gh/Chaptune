@@ -4,16 +4,29 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+mock-e2e = [
+  "dep:async-trait",
+  "dep:axum",
+  "dep:bytes",
+  "dep:http",
+  "dep:url",
+]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+async-trait = { workspace = true, optional = true }
+axum = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
 chaptune-adapters = { path = "../crates/adapters" }
 chaptune-app = { path = "../crates/app" }
 chaptune-auth-vault = { path = "../crates/auth-vault" }
 chaptune-core = { path = "../crates/core" }
 chaptune-storage = { path = "../crates/storage" }
 chaptune-stream-proxy = { path = "../crates/stream-proxy" }
+http = { workspace = true, optional = true }
 regex = "1"
 serde.workspace = true
 serde_json.workspace = true
@@ -21,3 +34,4 @@ tauri = { version = "2", features = [] }
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+url = { workspace = true, optional = true }

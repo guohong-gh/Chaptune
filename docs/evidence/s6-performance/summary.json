@@ -1,0 +1,268 @@
+{
+  "capturedAt": "2026-10-26T05:47:00Z",
+  "app": "target/release/chaptune.exe",
+  "video": "BV1Xdnc6jEbL",
+  "samples": 25,
+  "successful": 25,
+  "metrics": {
+    "startupP95Ms": 1026,
+    "firstFrameP95Ms": 803,
+    "seekP95Ms": 538,
+    "proxyRangeP95Ms": 233,
+    "seekOver2s": 0
+  },
+  "optimization": "Prefer an official non-mcdn backupUrl as primary when playurl baseUrl is mcdn; retry the remaining candidate on 5xx/network failure. Observed proxy_stream_start hosts were edge.mountaintoys.cn, not mcdn.bilivideo.cn.",
+  "runs": [
+    {
+      "id": "perf-new2-1",
+      "startupMs": 1532,
+      "firstFrameMs": 786,
+      "seekMs": 526,
+      "proxyRangeMs": 207,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new2-2",
+      "startupMs": 908,
+      "firstFrameMs": 815,
+      "seekMs": 521,
+      "proxyRangeMs": 198,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new2-3",
+      "startupMs": 878,
+      "firstFrameMs": 530,
+      "seekMs": 529,
+      "proxyRangeMs": 177,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new2-4",
+      "startupMs": 883,
+      "firstFrameMs": 541,
+      "seekMs": 528,
+      "proxyRangeMs": 203,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new2-5",
+      "startupMs": 879,
+      "firstFrameMs": 550,
+      "seekMs": 534,
+      "proxyRangeMs": 228,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new2-6",
+      "startupMs": 892,
+      "firstFrameMs": 794,
+      "seekMs": 11,
+      "proxyRangeMs": 233,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new2-7",
+      "startupMs": 864,
+      "firstFrameMs": 803,
+      "seekMs": 11,
+      "proxyRangeMs": 221,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new2-8",
+      "startupMs": 886,
+      "firstFrameMs": 548,
+      "seekMs": 524,
+      "proxyRangeMs": 178,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new2-9",
+      "startupMs": 870,
+      "firstFrameMs": 795,
+      "seekMs": 11,
+      "proxyRangeMs": 210,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new2-10",
+      "startupMs": 843,
+      "firstFrameMs": 541,
+      "seekMs": 533,
+      "proxyRangeMs": 204,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new2-11",
+      "startupMs": 877,
+      "firstFrameMs": 540,
+      "seekMs": 541,
+      "proxyRangeMs": 167,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new2-12",
+      "startupMs": 888,
+      "firstFrameMs": 552,
+      "seekMs": 531,
+      "proxyRangeMs": 196,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new2-13",
+      "startupMs": 905,
+      "firstFrameMs": 797,
+      "seekMs": 11,
+      "proxyRangeMs": 216,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new2-14",
+      "startupMs": 868,
+      "firstFrameMs": 543,
+      "seekMs": 528,
+      "proxyRangeMs": 192,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new2-15",
+      "startupMs": 905,
+      "firstFrameMs": 540,
+      "seekMs": 517,
+      "proxyRangeMs": 195,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new3-1",
+      "startupMs": 1026,
+      "firstFrameMs": 796,
+      "seekMs": 12,
+      "proxyRangeMs": 215,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new3-2",
+      "startupMs": 921,
+      "firstFrameMs": 530,
+      "seekMs": 527,
+      "proxyRangeMs": 163,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new3-3",
+      "startupMs": 873,
+      "firstFrameMs": 545,
+      "seekMs": 526,
+      "proxyRangeMs": 127,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new3-4",
+      "startupMs": 880,
+      "firstFrameMs": 548,
+      "seekMs": 522,
+      "proxyRangeMs": 180,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new3-5",
+      "startupMs": 895,
+      "firstFrameMs": 549,
+      "seekMs": 538,
+      "proxyRangeMs": 150,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new3-6",
+      "startupMs": 918,
+      "firstFrameMs": 540,
+      "seekMs": 531,
+      "proxyRangeMs": 234,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new3-7",
+      "startupMs": 875,
+      "firstFrameMs": 545,
+      "seekMs": 527,
+      "proxyRangeMs": 206,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new3-8",
+      "startupMs": 916,
+      "firstFrameMs": 791,
+      "seekMs": 527,
+      "proxyRangeMs": 209,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new3-9",
+      "startupMs": 879,
+      "firstFrameMs": 544,
+      "seekMs": 526,
+      "proxyRangeMs": 228,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    },
+    {
+      "id": "perf-new3-10",
+      "startupMs": 869,
+      "firstFrameMs": 543,
+      "seekMs": 530,
+      "proxyRangeMs": 232,
+      "trackCount": 6,
+      "muted": true,
+      "closed": true
+    }
+  ],
+  "ok": true
+}

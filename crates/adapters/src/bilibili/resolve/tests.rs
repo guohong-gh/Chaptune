@@ -1,5 +1,9 @@
 use super::*;
 
+fn select_audio_url(value: &serde_json::Value) -> Result<url::Url, AppError> {
+    select_audio_urls(value).map(|(url, _)| url)
+}
+
 #[test]
 fn converts_bilibili_seconds_to_milliseconds() {
     assert_eq!(number_to_ms(Some(&serde_json::json!(12))), Some(12_000));
@@ -42,6 +46,52 @@ fn chooses_highest_bandwidth_aac_fmp4_audio_and_ignores_other_codecs() {
     });
     let selected = select_audio_url(&value).unwrap();
     assert_eq!(selected.as_str(), "https://media.example.test/a.m4s");
+}
+
+#[test]
+fn prefers_official_backup_when_base_is_mcdn_and_keeps_base_as_fallback() {
+    let value = serde_json::json!({
+        "dash": {
+            "audio": [{
+                "codecs": "mp4a.40.2",
+                "mimeType": "audio/mp4",
+                "bandwidth": 175223,
+                "baseUrl": "https://xy1x2x3x4xy.mcdn.bilivideo.cn:8082/a.m4s",
+                "backupUrl": [
+                    "https://upos-sz-mirrorcoso1.bilivideo.com/a.m4s",
+                    "https://upos-sz-mirrorcoso1.bilivideo.com/a.m4s"
+                ]
+            }]
+        }
+    });
+    let (primary, fallbacks) = select_audio_urls(&value).unwrap();
+    assert_eq!(
+        primary.as_str(),
+        "https://upos-sz-mirrorcoso1.bilivideo.com/a.m4s"
+    );
+    assert_eq!(fallbacks.len(), 1);
+    assert_eq!(
+        fallbacks[0].as_str(),
+        "https://xy1x2x3x4xy.mcdn.bilivideo.cn:8082/a.m4s"
+    );
+
+    let non_mcdn = serde_json::json!({
+        "dash": {
+            "audio": [{
+                "codecs": "mp4a.40.2",
+                "mimeType": "audio/mp4",
+                "bandwidth": 1,
+                "baseUrl": "https://upos-sz-mirrorcoso1.bilivideo.com/a.m4s",
+                "backupUrl": ["https://backup.example.test/a.m4s"]
+            }]
+        }
+    });
+    let (primary, fallbacks) = select_audio_urls(&non_mcdn).unwrap();
+    assert_eq!(
+        primary.as_str(),
+        "https://upos-sz-mirrorcoso1.bilivideo.com/a.m4s"
+    );
+    assert_eq!(fallbacks.len(), 1);
 }
 
 #[test]
@@ -275,6 +325,7 @@ async fn resolves_audio_stream_and_ignores_video_metadata() {
         "https://media.example.test/high.m4s"
     );
     assert_eq!(descriptor.mime_type, "audio/mp4");
+    assert!(descriptor.fallback_urls.is_empty());
     assert_eq!(
         descriptor.headers.get(REFERER).unwrap(),
         "https://www.bilibili.com/"

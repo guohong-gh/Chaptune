@@ -3,11 +3,13 @@
 mod cache;
 mod commands;
 mod logging;
+#[cfg(all(feature = "mock-e2e", debug_assertions))]
+mod mock_e2e;
 mod state;
 
 use std::sync::Arc;
 
-use chaptune_adapters::BilibiliAdapter;
+use chaptune_adapters::{BilibiliAdapter, SourceAdapter};
 use chaptune_app::{AppService, PlaybackEventSink, ProxyEventSink};
 use chaptune_auth_vault::KeyringVault;
 use chaptune_core::{CookieProvider, CredentialStore, ErrorCode, MetadataStore, RuntimeConfig};
@@ -53,7 +55,11 @@ fn main() {
                 }
             }
 
-            let store: Arc<dyn MetadataStore> = match SqliteStore::open(&db_path) {
+            #[cfg(all(feature = "mock-e2e", debug_assertions))]
+            let mock_mode = std::env::args().any(|arg| arg == "--mock-e2e");
+
+            #[allow(unused_mut)]
+            let mut store: Arc<dyn MetadataStore> = match SqliteStore::open(&db_path) {
                 Ok(store) => Arc::new(store),
                 Err(error) => {
                     tracing::error!(
@@ -66,8 +72,24 @@ fn main() {
 
             let vault = Arc::new(KeyringVault::new());
             let cookie_provider: Arc<dyn CookieProvider> = vault.clone();
-            let credential_store: Arc<dyn CredentialStore> = vault;
-            let adapter = Arc::new(BilibiliAdapter::new(cookie_provider));
+            #[allow(unused_mut)]
+            let mut credential_store: Arc<dyn CredentialStore> = vault;
+            #[allow(unused_mut)]
+            let mut adapter: Arc<dyn SourceAdapter> =
+                Arc::new(BilibiliAdapter::new(cookie_provider));
+
+            #[cfg(all(feature = "mock-e2e", debug_assertions))]
+            let mut allow_loopback_media = false;
+            #[cfg(all(feature = "mock-e2e", debug_assertions))]
+            if mock_mode {
+                let media = tauri::async_runtime::block_on(mock_e2e::start_media_server())
+                    .map_err(|_| "mock media server failed")?;
+                adapter = Arc::new(mock_e2e::MockAdapter::new(media.url));
+                store = Arc::new(mock_e2e::MockStore::new());
+                credential_store = Arc::new(mock_e2e::MockVault::default());
+                allow_loopback_media = true;
+                tracing::info!(event = "mock_e2e_ready", media_port = media.port);
+            }
 
             let event_sink = Arc::new(TauriEventSink {
                 app: app.handle().clone(),
@@ -92,6 +114,13 @@ fn main() {
                 proxy_available,
             };
 
+            #[cfg(all(feature = "mock-e2e", debug_assertions))]
+            let service = if allow_loopback_media {
+                AppService::new_with_loopback_media(adapter, store, credential_store, proxy)
+            } else {
+                AppService::new(adapter, store, credential_store, proxy)
+            };
+            #[cfg(not(all(feature = "mock-e2e", debug_assertions)))]
             let service = AppService::new(adapter, store, credential_store, proxy);
             app.manage(AppState {
                 service: Arc::new(service),

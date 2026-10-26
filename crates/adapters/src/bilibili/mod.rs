@@ -12,6 +12,7 @@ use chaptune_core::{AppError, AuthCheck, CookieProvider, ResolvedVideo, SecretCo
 #[derive(Clone, Debug)]
 pub struct AudioStreamDescriptor {
     pub upstream_url: Url,
+    pub fallback_urls: Vec<Url>,
     pub headers: http::HeaderMap,
     pub mime_type: String,
     pub expires_at_ms: Option<i64>,

@@ -42,10 +42,10 @@ cargo llvm-cov --workspace --summary-only
 
 | 范围 | 行覆盖率 | 目标 |
 |---|---:|---:|
-| Rust workspace | 85.95% | ≥70% |
-| `chaptune-core` | 92.88% | ≥80% |
-| `chaptune-adapters` | 95.54% | ≥80% |
-| `chaptune-stream-proxy` | 85.06% | ≥80% |
+| Rust workspace | 85.77% | ≥70% |
+| `chaptune-core` | 97.86% | ≥80% |
+| `chaptune-adapters` | 93.42% | ≥80% |
+| `chaptune-stream-proxy` | 87.25% | ≥80% |
 | `chaptune-storage` | 92.45% | ≥80% |
 | 前端 | 81.38% | ≥60% |
 
@@ -63,7 +63,7 @@ $env:CHAPTUNE_APP = "target\release\chaptune.exe"
 node scripts/performance-smoke.mjs
 ```
 
-该脚本测量本机启动、解析、首帧、seek 和代理 Range 往返，并强制 `muted=true`、`volume=0`；输出到临时目录，不记录签名 URL。它不替代 S6 参考机 p95 验收。当前本机基线：启动 p95 885ms、首帧 p95 1036ms、seek p95 2328ms（未达 2s 目标）、代理纯开销 p95 约 0.66ms；详见 `docs/15-s5-implementation-report.md` §4.4。
+该脚本测量本机启动、解析、首帧、seek 和代理 Range 往返，并强制 `muted=true`、`volume=0`；输出到临时目录，不记录签名 URL。它不替代 S6 参考机 p95 验收。2026-10-26 优化后的本机 25 次基线：启动 p95 1026ms、首帧 p95 803ms、seek p95 538ms、代理纯开销 p95 约 0.66ms；seek 0/25 超过 2s。当 B 站 playurl 返回 mcdn 主地址时，应用优先使用官方 backupUrl 镜像并保留回退；详见 `docs/15-s5-implementation-report.md` §4.4.2/§4.4.6。
 
 10 分钟 soak 后可扫描媒体文件、WebView2 媒体缓存目录和日志敏感串：
 
@@ -73,7 +73,7 @@ powershell -NoProfile -File scripts/no-media-scan.ps1 -Since (Get-Date).AddMinut
 
 ### 无安装诊断模式
 
-如果只想在本机排查，不想安装 Fiddler/Charles 等抓包工具，可以双击 `scripts\run-diagnostics.cmd` 启动应用，按正常流程操作后关闭应用，再双击 `scripts\show-diagnostics.cmd` 查看摘要。诊断模式只记录请求域名、API 路径、HTTP/API 状态码、Range 和“是否携带 Cookie”的布尔值；不会记录 Cookie/SESSDATA、签名查询参数或完整媒体 URL。
+如果只想在本机排查，不想安装 Fiddler/Charles 等抓包工具，可以双击 `scripts\run-diagnostics.cmd` 启动应用，按正常流程操作后关闭应用，再双击 `scripts\show-diagnostics.cmd` 查看摘要。诊断模式只记录请求域名、API 路径、HTTP/API 状态码、Range、“是否携带 Cookie”的布尔值，以及 nav 接口的 `is_login`；不会记录 Cookie/SESSDATA、签名查询参数或完整媒体 URL。
 
 跨域 Cookie 的自动哨兵检查（使用固定假 Cookie，不会使用真实账号）：
 
@@ -83,6 +83,17 @@ node scripts\diagnostics-smoke.mjs
 ```
 
 该脚本会先确认应用里没有已保存的 Cookie；如果已有真实 Cookie，会中止，避免覆盖或清除它。通过时会看到 API 请求 `cookie_present=true`、媒体上游 `upstream_cookie_present=false`，随后清除假 Cookie。详细证据见 `docs/15-s5-implementation-report.md` §4.4.4。
+
+### Mock 全链路 E2E（无真实网络/Cookie）
+
+用于在没有真实 B 站网络和真实账号的情况下验证完整链路。需要先启动 `tauri-driver`、`msedgedriver` 和 Vite 开发服务器：
+
+```powershell
+cargo build -p chaptune --features mock-e2e
+node scripts/mock-e2e.mjs
+```
+
+该模式只在 debug 构建中提供 `--mock-e2e`，使用内存 store/vault、mock adapter 和内存 WAV；不会访问 B 站、不会读取真实 Cookie、不会写音频文件，探针保持 `muted=true`/`volume=0`。连续 3 次通过后会在 `docs/evidence/s6-mock-e2e/` 写入脱敏摘要和截图。详见 `docs/15-s5-implementation-report.md` §4.4.5。
 
 ## 本地运行
 

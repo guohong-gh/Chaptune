@@ -176,13 +176,22 @@ impl BilibiliApi {
         let envelope: Envelope =
             serde_json::from_slice(&body).map_err(|_| AppError::new(ErrorCode::ApiChanged))?;
         if diagnostics {
+            let is_login = (path == "/x/web-interface/nav").then(|| {
+                envelope
+                    .data
+                    .as_ref()
+                    .and_then(|data| data.get("isLogin"))
+                    .and_then(|value| value.as_bool())
+                    .unwrap_or(false)
+            });
             tracing::info!(
                 event = "diag_api_result",
                 host = %diagnostic_host,
                 path = %path,
                 http_status = status.as_u16(),
                 api_code = envelope.code,
-                cookie_present
+                cookie_present,
+                is_login = ?is_login
             );
         }
         if envelope.code == 0 {

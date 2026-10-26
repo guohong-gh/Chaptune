@@ -12,6 +12,8 @@ pub struct AppService {
     store: Arc<dyn MetadataStore>,
     vault: Arc<dyn CredentialStore>,
     proxy: Option<Arc<ProxyHandle>>,
+    #[cfg(debug_assertions)]
+    allow_loopback_media: bool,
     last_auth: Mutex<Option<AuthCheck>>,
 }
 
@@ -27,8 +29,24 @@ impl AppService {
             store,
             vault,
             proxy,
+            #[cfg(debug_assertions)]
+            allow_loopback_media: false,
             last_auth: Mutex::new(None),
         }
+    }
+
+    /// Debug-only constructor used by the local mock E2E harness. It permits
+    /// the proxy to fetch the harness media server from loopback HTTP.
+    #[cfg(debug_assertions)]
+    pub fn new_with_loopback_media(
+        adapter: Arc<dyn SourceAdapter>,
+        store: Arc<dyn MetadataStore>,
+        vault: Arc<dyn CredentialStore>,
+        proxy: Option<Arc<ProxyHandle>>,
+    ) -> Self {
+        let mut service = Self::new(adapter, store, vault, proxy);
+        service.allow_loopback_media = true;
+        service
     }
 
     pub async fn parse_video(&self, input: &str) -> Result<ResolvedVideo, AppError> {
@@ -84,14 +102,25 @@ impl AppService {
             .proxy
             .as_ref()
             .ok_or_else(|| AppError::new(ErrorCode::ProxyError))?;
+        let mime_type = descriptor.mime_type.clone();
+        let upstream = to_upstream(descriptor);
+        #[cfg(debug_assertions)]
+        let ticket = if self.allow_loopback_media {
+            proxy.register_loopback(upstream)
+        } else {
+            proxy.register(upstream)
+        };
+        #[cfg(debug_assertions)]
+        let ticket = ticket.map_err(|_| AppError::new(ErrorCode::ProxyError))?;
+        #[cfg(not(debug_assertions))]
         let ticket = proxy
-            .register(to_upstream(descriptor))
+            .register(upstream)
             .map_err(|_| AppError::new(ErrorCode::ProxyError))?;
         Ok(PlaybackSource {
             track_id: track.id,
             stream_token: ticket.token,
             stream_url: ticket.url,
-            mime_type: "audio/mp4".to_string(),
+            mime_type,
             start_ms: track.start_ms,
             end_ms: track.end_ms,
             expires_at_ms: ticket.expires_at_ms,
@@ -180,7 +209,9 @@ impl AppService {
 fn to_upstream(descriptor: AudioStreamDescriptor) -> UpstreamDescriptor {
     UpstreamDescriptor {
         url: descriptor.upstream_url,
+        fallback_urls: descriptor.fallback_urls,
         headers: descriptor.headers,
+        mime_type: descriptor.mime_type,
         expires_at_ms: descriptor.expires_at_ms,
     }
 }

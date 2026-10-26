@@ -179,7 +179,9 @@ async fn start_proxy(sink: Arc<RecordingSink>) -> (ProxyHandle, String, Cancella
 fn descriptor(upstream: &str, path: &str) -> UpstreamDescriptor {
     UpstreamDescriptor {
         url: Url::parse(&format!("{upstream}{path}")).unwrap(),
+        fallback_urls: Vec::new(),
         headers: HeaderMap::new(),
+        mime_type: "audio/mp4".to_string(),
         expires_at_ms: None,
     }
 }
@@ -421,6 +423,13 @@ async fn rejects_unknown_tokens_wrong_methods_and_unsafe_registrations() {
         Err(ProxyError::InvalidRegistration)
     ));
 
+    let mut insecure_fallback = descriptor("https://upos.example.com/a.m4s", "");
+    insecure_fallback.fallback_urls = vec![Url::parse("http://127.0.0.1:1/media").unwrap()];
+    assert!(matches!(
+        proxy.register(insecure_fallback),
+        Err(ProxyError::InvalidRegistration)
+    ));
+
     http.url = Url::parse("https://upos.example.com/a.m4s").unwrap();
     let mut headers = HeaderMap::new();
     headers.insert(header::COOKIE, HeaderValue::from_static("SESSDATA=secret"));
@@ -436,6 +445,63 @@ async fn rejects_unknown_tokens_wrong_methods_and_unsafe_registrations() {
         proxy.register(expired),
         Err(ProxyError::InvalidRegistration)
     ));
+
+    proxy.shutdown().await;
+    upstream_shutdown.cancel();
+}
+
+#[tokio::test]
+async fn loopback_registration_serves_the_declared_audio_mime() {
+    let sink = Arc::new(RecordingSink::default());
+    let (proxy, upstream, upstream_shutdown) = start_proxy(sink).await;
+    let mut loopback = descriptor(&upstream, "/media");
+    loopback.mime_type = "audio/wav".to_string();
+    let ticket = proxy.register_loopback(loopback).unwrap();
+    let response = reqwest::Client::new()
+        .get(&ticket.url)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get(header::CONTENT_TYPE).unwrap(),
+        "audio/wav"
+    );
+
+    let mut public = descriptor("https://upos.example.com", "/a.m4s");
+    public.mime_type = "audio/wav".to_string();
+    assert!(matches!(
+        proxy.register_loopback(public),
+        Err(ProxyError::InvalidRegistration)
+    ));
+
+    let mut video = descriptor(&upstream, "/media");
+    video.mime_type = "video/mp4".to_string();
+    assert!(matches!(
+        proxy.register_loopback(video),
+        Err(ProxyError::InvalidRegistration)
+    ));
+
+    proxy.shutdown().await;
+    upstream_shutdown.cancel();
+}
+
+#[tokio::test]
+async fn retries_an_official_backup_when_the_primary_returns_5xx() {
+    let sink = Arc::new(RecordingSink::default());
+    let (proxy, upstream, upstream_shutdown) = start_proxy(sink.clone()).await;
+    let mut descriptor = descriptor(&upstream, "/server-error");
+    descriptor.fallback_urls = vec![Url::parse(&format!("{upstream}/media")).unwrap()];
+    let ticket = proxy.register_for_test(descriptor).unwrap();
+    let response = reqwest::Client::new()
+        .get(&ticket.url)
+        .header(header::RANGE, "bytes=0-3")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(response.bytes().await.unwrap(), Bytes::from_static(b"0123"));
+    assert!(sink.events().is_empty());
 
     proxy.shutdown().await;
     upstream_shutdown.cancel();

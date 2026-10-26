@@ -1,0 +1,21 @@
+﻿{
+    "since":  "2026-10-26T13:47:08.0000000+08:00",
+    "until":  "2026-10-26T13:47:30.0000000+08:00",
+    "mediaFiles":  [
+
+                   ],
+    "cacheDirs":  [
+                      "C:\\Users\\34355\\AppData\\Local\\com.chaptune.app\\EBWebView\\Default\\Cache",
+                      "C:\\Users\\34355\\AppData\\Local\\com.chaptune.app\\EBWebView\\Default\\Code Cache",
+                      "C:\\Users\\34355\\AppData\\Local\\com.chaptune.app\\EBWebView\\Default\\GPUCache",
+                      "C:\\Users\\34355\\AppData\\Local\\com.chaptune.app\\EBWebView\\Default\\Media Cache"
+                  ],
+    "existingCacheDirs":  [
+
+                          ],
+    "secretPatterns":  [
+
+                       ],
+    "logPath":  "C:\\Users\\34355\\AppData\\Roaming\\com.chaptune.app\\logs\\chaptune.log",
+    "ok":  true
+}
