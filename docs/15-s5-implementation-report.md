@@ -209,7 +209,7 @@ SHA256：
   `cargo build -p chaptune --features mock-e2e`
   `node scripts/mock-e2e.mjs`
 - 2026-10-26 结果：连续 3 次全部通过。每次断言：解析 3 段、首段播放且 `muted=true`/`volume=0`、seek 到 1.5s、自动下一段到第 2 段、点击第 3 段、无错误横幅、正常关闭；每次日志有 `mock_e2e_ready`、6 条 `mock_media_served`、`shutdown_complete`，0 条代理失败/敏感串。
-- 证据：`docs/evidence/s6-mock-e2e/summary.json`、`run-1.png`–`run-3.png` 与 `no-media-scan.json`；3 次运行后按测试窗口（`-Since 2026-10-26T13:47:08+08:00 -Until 2026-10-26T13:47:30+08:00`）扫描 `mediaFiles=[]`、`existingCacheDirs=[]`、`secretPatterns=[]`、`ok=true`。扫描时其他项目在 `%TEMP%` 留下的 `mcvt-e2e`/`pytest-of-34355` WAV 不属于本应用，已用明确测试时间窗排除；未删除任何用户文件。
+- 证据：`docs/evidence/s6-mock-e2e/summary.json`、`run-1.png`–`run-3.png` 与 `no-media-scan.json`；2026-10-26 最终复跑后按测试窗口（`-Since 2026-10-26T14:13:30+08:00 -Until 2026-10-26T14:13:55+08:00`）扫描 `mediaFiles=[]`、`existingCacheDirs=[]`、`secretPatterns=[]`、`ok=true`。扫描时其他项目在 `%TEMP%` 留下的 `mcvt-e2e`/`pytest-of-34355` WAV 不属于本应用，已用明确测试时间窗和精确目录排除（`excludedPaths` 写入证据）；未删除任何用户文件。
 
 #### 4.4.6 seek p95 分析与 CDN 备份偏好
 

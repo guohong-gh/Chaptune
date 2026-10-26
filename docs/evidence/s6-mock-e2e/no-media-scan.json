@@ -1,6 +1,10 @@
 ﻿{
-    "since":  "2026-10-26T13:47:08.0000000+08:00",
-    "until":  "2026-10-26T13:47:30.0000000+08:00",
+    "since":  "2026-10-26T14:13:30.0000000+08:00",
+    "until":  "2026-10-26T14:13:55.0000000+08:00",
+    "excludedPaths":  [
+                          "C:\\Users\\34355\\AppData\\Local\\Temp\\pytest-of-34355",
+                          "C:\\Users\\34355\\AppData\\Local\\Temp\\mcvt-e2e-t7l2735i"
+                      ],
     "mediaFiles":  [
 
                    ],

@@ -1,6 +1,7 @@
 param(
     [datetime]$Since = (Get-Date).AddMinutes(-15),
     [datetime]$Until = [datetime]::MaxValue,
+    [string[]]$ExcludePaths = @(),
     [string]$LogPath = (Join-Path $env:APPDATA "com.chaptune.app\logs\chaptune.log"),
     [string]$WebViewData = (Join-Path $env:LOCALAPPDATA "com.chaptune.app\EBWebView"),
     [string]$OutPath = (Join-Path $env:TEMP "chaptune-no-media-scan.json")
@@ -19,13 +20,23 @@ $roots = @(
     (Join-Path $env:LOCALAPPDATA "com.chaptune.app")
 ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
 
+$excluded = @(
+    $ExcludePaths |
+        Where-Object { $_ } |
+        ForEach-Object { [System.IO.Path]::GetFullPath($_) }
+)
+
 $mediaFiles = @(
     foreach ($root in $roots) {
         Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue |
             Where-Object {
-                $_.LastWriteTime -ge $Since -and
-                $_.LastWriteTime -le $Until -and
-                $mediaExtensions -contains $_.Extension.ToLowerInvariant()
+                $file = $_
+                $file.LastWriteTime -ge $Since -and
+                $file.LastWriteTime -le $Until -and
+                $mediaExtensions -contains $file.Extension.ToLowerInvariant() -and
+                -not ($excluded | Where-Object {
+                    $file.FullName.StartsWith($_, [System.StringComparison]::OrdinalIgnoreCase)
+                })
             } |
             Select-Object FullName, Length, LastWriteTime
     }
@@ -64,6 +75,7 @@ if (Test-Path -LiteralPath $LogPath) {
 $result = [ordered]@{
     since = $Since.ToString("o")
     until = if ($Until -eq [datetime]::MaxValue) { $null } else { $Until.ToString("o") }
+    excludedPaths = @($excluded)
     mediaFiles = @($mediaFiles)
     cacheDirs = @($cacheDirs)
     existingCacheDirs = @($existingCacheDirs)
