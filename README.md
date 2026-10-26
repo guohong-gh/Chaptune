@@ -49,7 +49,12 @@ cargo llvm-cov --workspace --summary-only
 | `chaptune-storage` | 92.45% | ≥80% |
 | 前端 | 81.38% | ≥60% |
 
-Rust Windows target 依赖审计（OSV API，2026-10-26）：323 个 crates.io 包，0 漏洞；全 target 图中的 Linux GTK/WebKitGTK 依赖有 2 个仅 Linux 告警，不进入 Windows 构建。
+Rust Windows target 依赖审计（OSV API，2026-10-26）：323 个 crates.io 包，0 漏洞；全 target 图中的 Linux GTK/WebKitGTK 依赖有 2 个仅 Linux 告警，不进入 Windows 构建。无需安装 `cargo-audit`：
+
+```powershell
+node scripts/rust-osv-audit.mjs
+node scripts/rust-osv-audit.mjs --all-targets
+```
 
 性能冒烟（需要本机已启动 `tauri-driver`）。推荐使用已构建的 release 二进制；debug 二进制需要同时运行 Vite 开发服务器：
 
@@ -108,7 +113,7 @@ crates/app           解析/库/播放准备/认证/设置编排
 src-tauri            Tauri 命令、事件、日志、缓存清理、启动接线
 src                   React + TypeScript 前端
 docs                 需求、架构、设计、测试计划与阶段记录
-scripts              本地性能冒烟脚本（依赖已安装的 tauri-driver）
+scripts              本地性能冒烟、依赖审计与不落盘扫描脚本（性能冒烟依赖已安装的 tauri-driver）
 spikes               S2 一次性探针，不进入生产代码
 ```
 

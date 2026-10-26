@@ -186,7 +186,7 @@ SHA256：
 
 - `npm audit --omit=dev --registry=https://registry.npmjs.org`：生产依赖 0 漏洞。
 - 完整 `npm audit`：5 个仅开发依赖告警（2 moderate、1 high、2 critical，位于 `vitest`/`tinypool`/`glob`）；因“不新增安装”约束及修复需要破坏性升级，未自动修复。
-- Rust 依赖审计：`cargo-audit`/`cargo-deny` 未安装；按“不新增安装”约束，改用 OSV API + `cargo metadata` 批量查询 crates.io 依赖（不新增安装）。Windows target（`x86_64-pc-windows-msvc`）323 个包 **0 漏洞**。全 target 482 个包有 2 个 Linux GTK/WebKitGTK 目标依赖告警：`glib 0.18.5`（RUSTSEC-2024-0429 / GHSA-wrw7-89jp-8q8g，`VariantStrIter` 不健全）与 `proc-macro-error 1.0.4`（RUSTSEC-2024-0370，未维护）；`cargo tree -i` 在 Windows target 无输出，确认不进入 Windows 构建/运行时。证据：`C:\Users\34355\AppData\Local\Temp\opencode\chaptune-osv-rust-windows.json`、`chaptune-osv-rust.json`。
+- Rust 依赖审计：`cargo-audit`/`cargo-deny` 未安装；按“不新增安装”约束，改用仓库内 `scripts/rust-osv-audit.mjs`（OSV API + `cargo metadata`，不新增安装）。Windows target（`x86_64-pc-windows-msvc`）323 个包 **0 漏洞**。全 target 482 个包有 2 个 Linux GTK/WebKitGTK 目标依赖告警：`glib 0.18.5`（RUSTSEC-2024-0429 / GHSA-wrw7-89jp-8q8g，`VariantStrIter` 不健全）与 `proc-macro-error 1.0.4`（RUSTSEC-2024-0370，未维护）；`cargo tree -i` 在 Windows target 无输出，确认不进入 Windows 构建/运行时。复跑：`node scripts/rust-osv-audit.mjs`、`node scripts/rust-osv-audit.mjs --all-targets`；报告写入系统临时目录（`chaptune-osv-rust.json` / `chaptune-osv-rust-all.json`）。
 - release 二进制和 NSIS/MSI 安装包已在本机生成；干净 Windows 10/11 VM 和 GitHub CI 实跑仍未完成。
 - 干净构建：2026-10-26 使用空 `target-clean`，先 `npm run build`（2.967s），再 `cargo build --release --workspace`（113.345s），总计 116.317s（约 1 分 56 秒），≤30 分钟；该计时不含 NSIS/MSI 安装包打包。
 
