@@ -105,6 +105,21 @@ impl BilibiliApi {
             .acquire()
             .await
             .map_err(|_| AppError::new(ErrorCode::InternalError))?;
+        let diagnostics = diagnostics_enabled();
+        let diagnostic_host = self
+            .base_url
+            .split("://")
+            .nth(1)
+            .and_then(|rest| rest.split('/').next())
+            .unwrap_or("-");
+        if diagnostics {
+            tracing::info!(
+                event = "diag_api_request",
+                host = %diagnostic_host,
+                path = %path,
+                cookie_present
+            );
+        }
         let url = format!("{}{path}", self.base_url);
         let mut request = self
             .client
@@ -121,6 +136,15 @@ impl BilibiliApi {
             .await
             .map_err(|_| AppError::new(ErrorCode::NetworkError).retryable())?;
         let status = response.status();
+        if diagnostics {
+            tracing::info!(
+                event = "diag_api_response",
+                host = %diagnostic_host,
+                path = %path,
+                http_status = status.as_u16(),
+                cookie_present
+            );
+        }
         if status == StatusCode::FORBIDDEN {
             return Err(AppError::new(ErrorCode::AccessDenied));
         }
@@ -151,6 +175,16 @@ impl BilibiliApi {
         }
         let envelope: Envelope =
             serde_json::from_slice(&body).map_err(|_| AppError::new(ErrorCode::ApiChanged))?;
+        if diagnostics {
+            tracing::info!(
+                event = "diag_api_result",
+                host = %diagnostic_host,
+                path = %path,
+                http_status = status.as_u16(),
+                api_code = envelope.code,
+                cookie_present
+            );
+        }
         if envelope.code == 0 {
             return Ok(envelope.data.unwrap_or(serde_json::Value::Null));
         }
@@ -167,6 +201,12 @@ fn map_api_code(code: i64, cookie_present: bool) -> AppError {
         -412 => AppError::new(ErrorCode::SignatureFailed).retryable(),
         _ => AppError::new(ErrorCode::PlatformError),
     }
+}
+
+fn diagnostics_enabled() -> bool {
+    std::env::var("CHAPTUNE_DIAGNOSTICS")
+        .map(|value| value != "0")
+        .unwrap_or(false)
 }
 
 #[cfg(test)]

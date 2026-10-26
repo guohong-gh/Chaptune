@@ -33,6 +33,9 @@ impl PlaybackEventSink for TauriEventSink {
 }
 
 fn main() {
+    if std::env::args().any(|arg| arg == "--diagnostics") {
+        std::env::set_var("CHAPTUNE_DIAGNOSTICS", "1");
+    }
     let app = tauri::Builder::default()
         .setup(|app| {
             let data_dir = app

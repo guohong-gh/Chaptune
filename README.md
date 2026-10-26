@@ -42,10 +42,10 @@ cargo llvm-cov --workspace --summary-only
 
 | 范围 | 行覆盖率 | 目标 |
 |---|---:|---:|
-| Rust workspace | 87.09% | ≥70% |
+| Rust workspace | 85.95% | ≥70% |
 | `chaptune-core` | 92.88% | ≥80% |
-| `chaptune-adapters` | 96.46% | ≥80% |
-| `chaptune-stream-proxy` | 87.15% | ≥80% |
+| `chaptune-adapters` | 95.54% | ≥80% |
+| `chaptune-stream-proxy` | 85.06% | ≥80% |
 | `chaptune-storage` | 92.45% | ≥80% |
 | 前端 | 81.38% | ≥60% |
 
@@ -70,6 +70,19 @@ node scripts/performance-smoke.mjs
 ```powershell
 powershell -NoProfile -File scripts/no-media-scan.ps1 -Since (Get-Date).AddMinutes(-15)
 ```
+
+### 无安装诊断模式
+
+如果只想在本机排查，不想安装 Fiddler/Charles 等抓包工具，可以双击 `scripts\run-diagnostics.cmd` 启动应用，按正常流程操作后关闭应用，再双击 `scripts\show-diagnostics.cmd` 查看摘要。诊断模式只记录请求域名、API 路径、HTTP/API 状态码、Range 和“是否携带 Cookie”的布尔值；不会记录 Cookie/SESSDATA、签名查询参数或完整媒体 URL。
+
+跨域 Cookie 的自动哨兵检查（使用固定假 Cookie，不会使用真实账号）：
+
+```powershell
+$env:CHAPTUNE_APP = "target\release\chaptune.exe"
+node scripts\diagnostics-smoke.mjs
+```
+
+该脚本会先确认应用里没有已保存的 Cookie；如果已有真实 Cookie，会中止，避免覆盖或清除它。通过时会看到 API 请求 `cookie_present=true`、媒体上游 `upstream_cookie_present=false`，随后清除假 Cookie。详细证据见 `docs/15-s5-implementation-report.md` §4.4.4。
 
 ## 本地运行
 
@@ -113,7 +126,7 @@ crates/app           解析/库/播放准备/认证/设置编排
 src-tauri            Tauri 命令、事件、日志、缓存清理、启动接线
 src                   React + TypeScript 前端
 docs                 需求、架构、设计、测试计划与阶段记录
-scripts              本地性能冒烟、依赖审计与不落盘扫描脚本（性能冒烟依赖已安装的 tauri-driver）
+scripts              本地性能冒烟、诊断模式、依赖审计与不落盘扫描脚本（性能/诊断冒烟依赖已安装的 tauri-driver）
 spikes               S2 一次性探针，不进入生产代码
 ```
 
@@ -121,7 +134,7 @@ S5 实现、测试与打包证据见 `docs/15-s5-implementation-report.md`。
 
 ## 安全与隐私边界
 
-- Cookie 只注入 `api.bilibili.com`，不会发给 CDN 或写入数据库、日志、播放缓存。
+- Cookie 只注入 `api.bilibili.com`，不会发给 CDN 或写入数据库、日志、播放缓存。2026-10-26 的假 Cookie 哨兵运行时检查显示：API 请求携带 Cookie，媒体上游不携带（见 `docs/15-s5-implementation-report.md` §4.4.4）。
 - 音频只以流形式经过本机代理，不写入项目目录、系统临时目录或 WebView2 媒体缓存。
 - 日志过滤默认不输出依赖的 TRACE/DEBUG 细节；Cookie、`Authorization`、签名查询参数会被脱敏。
 - 不支持绕过付费、权限、地区限制，不支持批量抓取、下载、导出或离线音频。
@@ -130,7 +143,7 @@ S5 实现、测试与打包证据见 `docs/15-s5-implementation-report.md`。
 ## 当前限制与发布状态
 
 - 仅 Windows MVP；macOS/Linux 只保留接口和 `cfg` 边界。
-- 真实登录过期/撤销、跨域 Cookie、私密/付费/地区限制、真实 403/410/412、系统睡眠恢复等 `CR-02` 条件仍待 S6 独立复核。
+- 真实登录过期/撤销、真实账号完整 Cookie/跨域复核、私密/付费/地区限制、真实 403/410/412、系统睡眠恢复等 `CR-02` 条件仍待 S6 独立复核；代理链路的假 Cookie 哨兵检查已通过。
 - 媒体代理固定使用 HTTP/1.1，以避开 B 站 CDN 偶发的 HTTP/2 流重置；极慢网络下自动下一段仍可能需要更长缓冲，UI 会保持播放状态并等待数据。
 - 本地已生成未签名 NSIS/MSI 安装包；NSIS 静默安装/启动/卸载冒烟已通过，但尚未在干净 Windows 10/11 虚拟机执行安装验收。
 - `0.1.0` 在所有 `CR-02` 条件关闭前不得发布、打 tag 或对外分发。

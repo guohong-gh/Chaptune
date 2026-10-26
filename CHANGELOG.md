@@ -18,6 +18,7 @@ All notable changes to Chaptune are documented here.
 - Local NSIS and zh-CN MSI installers with unsigned-build notes.
 - S5 implementation report with task/test evidence and CR-02 status.
 - S6 local performance harness, 10-minute soak evidence, no-media scan, and dependency-audit notes.
+- No-install diagnostics mode (`--diagnostics`, `scripts/run-diagnostics.cmd`, `scripts/show-diagnostics.cmd`) that logs hosts/status/Range/Cookie-presence booleans without Cookie values or signed URLs, plus a fake-Cookie cross-domain sentinel smoke script.
 
 ### Fixed
 
@@ -31,7 +32,7 @@ All notable changes to Chaptune are documented here.
 
 ### Known limitations
 
-- `CR-02` conditions are still open: real expired/revoked login, cross-domain Cookie checks, private/paid/region permission cases, full Cookie set, system sleep/restore, real 403/410/412, and permission/no-audio/malformed-JSON/WBI mappings.
+- `CR-02` conditions are still open: real expired/revoked login, real-account full-Cookie/cross-domain checks (the proxy/media sentinel check passed), private/paid/region permission cases, system sleep/restore, real 403/410/412, and permission/no-audio/malformed-JSON/WBI mappings.
 - The 10-minute no-media soak passed locally; clean Windows 10/11 VM verification is still pending.
 - Local performance baseline: startup/first-frame/proxy-overhead p95 pass; seek p95 is 2328ms against a 2000ms target.
 - Rust Windows target OSV audit found 0 vulnerabilities; the all-target graph still contains Linux-only GTK/WebKitGTK advisories (`glib`, `proc-macro-error`) that are not built on Windows.

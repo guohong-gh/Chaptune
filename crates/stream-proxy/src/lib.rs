@@ -407,6 +407,20 @@ async fn stream_handler(
     };
     let status = upstream.status();
     tracing::debug!(event = "proxy_upstream_status", status = status.as_u16());
+    if diagnostics_enabled() {
+        let range = headers
+            .get(http::header::RANGE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("-");
+        tracing::info!(
+            event = "diag_media_upstream",
+            host = entry.descriptor.url.host_str().unwrap_or("-"),
+            status = status.as_u16(),
+            range = %range,
+            client_cookie_present = headers.contains_key(http::header::COOKIE),
+            upstream_cookie_present = entry.descriptor.headers.contains_key(http::header::COOKIE)
+        );
+    }
     if status == reqwest::StatusCode::FORBIDDEN
         || status == reqwest::StatusCode::GONE
         || status == reqwest::StatusCode::PRECONDITION_FAILED
@@ -583,6 +597,12 @@ fn is_sensitive_header(name: &HeaderName) -> bool {
         name.as_str().to_ascii_lowercase().as_str(),
         "cookie" | "authorization" | "proxy-authorization"
     )
+}
+
+fn diagnostics_enabled() -> bool {
+    std::env::var("CHAPTUNE_DIAGNOSTICS")
+        .map(|value| value != "0")
+        .unwrap_or(false)
 }
 
 fn add_cors(request: &HeaderMap, response: &mut HeaderMap) {

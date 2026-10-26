@@ -500,7 +500,7 @@
 | T-25 | 完成 | Windows CI、README、CHANGELOG、CONTRIBUTING、MIT；CI 尚未在 GitHub 实跑 |
 | T-26 | 部分 | 原生 tauri-driver 真实网络 E2E 连续 6 次通过；mock 全链路 3 次未实现 |
 | T-27 | 部分 | 启动 p95 885ms、首帧 p95 1036ms、代理纯开销约 0.66ms 达标；seek p95 2328ms 未达 2s；44 次采样/41 次成功 |
-| T-28 | 部分 | 10 分钟 soak、退出缓存/媒体/日志扫描通过；跨域 Cookie 真机检查待 S6 |
+| T-28 | 部分 | 10 分钟 soak、退出缓存/媒体/日志扫描通过；跨域 Cookie 代理哨兵检查通过（API 携带、媒体上游不携带），真实账号完整 Cookie/重定向仍待 S6 |
 | T-29 | 完成（本机冒烟）/待 S6（干净 VM） | NSIS 与 zh-CN MSI 已生成；NSIS 静默安装/启动/卸载通过；未签名；干净 VM 安装/卸载待 S6 |
 
 ### 9.2 测试任务结果
@@ -509,13 +509,13 @@
 |---|---|---|
 | T-30–T-35 | 完成 | Rust 68 测试、前端 24 测试；覆盖 core/adapter/proxy/storage/auth/UI；新增 412 与本地代理开销断言 |
 | T-36 | 部分 | 原生真实网络 E2E 6 次连续通过；mock E2E 3 次待 S6 |
-| T-37 | 部分 | 公开视频解析/播放/seek 通过；登录过期/跨域/权限/地区/完整 Cookie 待 S6 |
+| T-37 | 部分 | 公开视频解析/播放/seek 通过；跨域 Cookie 代理哨兵通过；登录过期/真实账号完整 Cookie/权限/地区待 S6 |
 | T-38 | 完成（本机） | 10 分钟 soak 后退出：WebView2 四个媒体缓存目录缺失、TEMP 无媒体、日志无敏感串；干净 VM 待 S6 |
-| T-39 | 部分 | workspace 87.09%、关键 crate ≥80%、前端 81.38%；release 构建、干净构建 116s、本机安装、Rust Windows target OSV 审计 0 漏洞；seek p95、CI 实跑、干净 VM 待 S6/S7 |
+| T-39 | 部分 | workspace 85.95%、关键 crate ≥80%、前端 81.38%；release 构建、干净构建 116s、本机安装、Rust Windows target OSV 审计 0 漏洞；seek p95、CI 实跑、干净 VM 待 S6/S7 |
 
 ### 9.3 覆盖率与构建证据
 
-- `cargo llvm-cov --workspace --summary-only`：workspace 行 87.09%；core 92.88%、adapters 96.46%、stream-proxy 87.15%、storage 92.45%。
+- `cargo llvm-cov --workspace --summary-only`：workspace 行 85.95%；core 92.88%、adapters 95.54%、stream-proxy 85.06%、storage 92.45%。
 - `npm run coverage`：前端行 81.38%（24 tests）。
 - `npm run tauri build -- --no-bundle`：release 可执行文件构建通过。
 - `npm run tauri build -- --bundles nsis`：`target/release/bundle/nsis/聆章_0.1.0_x64-setup.exe`。
@@ -538,7 +538,7 @@
 ## 10. S6 验收进展（2026-10-26）
 
 - 结论：**S6 未通过，`CR-02` 仍开放，`0.1.0` 不可发布**。
-- 本机新增证据：10 分钟 soak + 退出扫描、44 次性能采样、Rust/前端覆盖率复跑、npm/Rust 依赖审计、干净构建计时。
+- 本机新增证据：10 分钟 soak + 退出扫描、44 次性能采样、Rust/前端覆盖率复跑、npm/Rust 依赖审计、干净构建计时、无安装诊断模式与跨域 Cookie 代理哨兵检查。
 - 详细数据：`docs/15-s5-implementation-report.md` §4.4。
 
 ### 10.1 TC 执行状态
@@ -547,10 +547,10 @@
 |---|---|---|
 | TC-16 性能 | **未通过** | 41 次成功样本：启动 p95 885ms、首帧 p95 1036ms、代理纯开销约 0.66ms 达标；seek p95 2328ms 未达 2s；3 次 CDN 超时失败 |
 | TC-27 soak | 通过（本机） | 41 ticks、17 seeks、7 switches；2 次结尾 `ended`/2 次结束恢复为预期；0 WARN/ERROR/panic/upstream_failed；扫描 `ok=true` |
-| TC-28 覆盖率 | 通过 | Rust 68 测试/workspace 87.09%；core 92.88%、adapters 96.46%、proxy 87.15%、storage 92.45%；前端 24 测试/81.38% |
+| TC-28 覆盖率 | 通过 | Rust 68 测试/workspace 85.95%；core 92.88%、adapters 95.54%、proxy 85.06%、storage 92.45%；前端 24 测试/81.38% |
 | TC-29 E2E/安装 | 部分 | 原生真实网络 E2E 连续 6 次、性能路径 41 次成功；mock 全链路 3 次、干净 Windows 10/11 VM 安装/卸载待 S6 |
 | TC-30 干净构建/审计 | 部分 | release/NSIS/MSI 本机构建与安装冒烟通过；干净构建 116s（≤30min）；Rust Windows target OSV 审计 0 漏洞；GitHub CI 实跑、干净 VM 待 S6/S7 |
-| TC-23 真实登录/权限 | 未执行 | 需用户在本机用真实账号执行；SESSDATA/完整 Cookie 不得在聊天中提供 |
+| TC-23 真实登录/权限 | 部分 | 跨域 Cookie 代理哨兵通过（假 Cookie：API `cookie_present=true`、媒体上游 `upstream_cookie_present=false`；见 `docs/15` §4.4.4）；真实 SESSDATA 过期/撤销、完整 Cookie、私密/付费/地区仍待用户本机执行；不得在聊天中提供 SESSDATA/Cookie |
 | TC-24 休眠/恢复 | 未执行 | 需真机休眠/恢复测试 |
 | TC-25 真实 403/410/412 | 未执行 | mock 已覆盖；真实过期流一次重试仍待真机 |
 | TC-26 权限/无音频/畸形 JSON/WBI | 未执行 | 需真实权限/无音频/畸形响应样本 |
@@ -558,7 +558,7 @@
 ### 10.2 关闭顺序
 
 1. 先解决或由 PO 以 CR 明确接受 seek p95 2328ms 的偏差；否则 AC-13 仍为失败。
-2. 用户在本机完成 TC-23/24/25/26，回填脱敏证据；不得在聊天中粘贴 Cookie/SESSDATA。
+2. 用户在本机完成 TC-23/24/25/26，回填脱敏证据；跨域代理哨兵已完成，真实账号完整 Cookie/重定向仍需复核；不得在聊天中粘贴 Cookie/SESSDATA。
 3. 完成 TC-29 mock 全链路 3 次、干净 Windows 10/11 VM 安装/卸载/启动。
 4. 完成 TC-30 GitHub CI 实跑与干净 VM 安装/卸载/启动；干净构建与 Rust Windows target 审计已完成。
 5. 全部 Must AC 与 `CR-02` 条件关闭后，才可评估 `0.1.0` 发布；当前禁止 tag/分发安装包。
