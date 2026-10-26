@@ -1,6 +1,6 @@
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::http::{header, HeaderValue};
 use axum::routing::get;
@@ -465,6 +465,51 @@ async fn release_cancels_an_active_upstream_stream() {
     assert!(
         matches!(next, Ok(None) | Ok(Some(Err(_)))),
         "stream should be cancelled after token release"
+    );
+
+    proxy.shutdown().await;
+    upstream_shutdown.cancel();
+}
+
+#[tokio::test]
+async fn local_proxy_range_overhead_is_within_budget() {
+    let sink = Arc::new(RecordingSink::default());
+    let (proxy, upstream, upstream_shutdown) = start_proxy(sink).await;
+    let ticket = proxy
+        .register_for_test(descriptor(&upstream, "/media"))
+        .unwrap();
+    let client = reqwest::Client::new();
+
+    for _ in 0..3 {
+        let response = client
+            .get(&ticket.url)
+            .header(header::RANGE, "bytes=0-15")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(response.bytes().await.unwrap().len(), 16);
+    }
+
+    let mut samples = Vec::with_capacity(20);
+    for _ in 0..20 {
+        let started = Instant::now();
+        let response = client
+            .get(&ticket.url)
+            .header(header::RANGE, "bytes=0-15")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(response.bytes().await.unwrap().len(), 16);
+        samples.push(started.elapsed());
+    }
+    samples.sort();
+    let p95 = samples[18];
+    eprintln!("local proxy Range p95={p95:?}");
+    assert!(
+        p95 < Duration::from_millis(100),
+        "local proxy Range p95 {p95:?} exceeds 100ms"
     );
 
     proxy.shutdown().await;

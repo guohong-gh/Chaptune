@@ -99,3 +99,65 @@ impl std::fmt::Display for AppError {
 }
 
 impl std::error::Error for AppError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_error_code_has_a_message() {
+        let codes = [
+            ErrorCode::InvalidUrl,
+            ErrorCode::UnsupportedUrl,
+            ErrorCode::VideoNotFound,
+            ErrorCode::AccessDenied,
+            ErrorCode::AuthRequired,
+            ErrorCode::AuthExpired,
+            ErrorCode::InvalidCookie,
+            ErrorCode::SignatureFailed,
+            ErrorCode::RiskControl,
+            ErrorCode::RateLimited,
+            ErrorCode::StreamExpired,
+            ErrorCode::NoAudioTrack,
+            ErrorCode::ApiChanged,
+            ErrorCode::NetworkError,
+            ErrorCode::ProxyError,
+            ErrorCode::StorageError,
+            ErrorCode::CredentialStoreError,
+            ErrorCode::PlaybackError,
+            ErrorCode::RangeNotSatisfiable,
+            ErrorCode::PlatformError,
+            ErrorCode::InternalError,
+        ];
+
+        for code in codes {
+            assert!(!code.message().is_empty(), "{code:?}");
+        }
+        assert_eq!(
+            ErrorCode::InvalidUrl.message(),
+            "请输入包含 BV 号的 Bilibili 视频链接"
+        );
+    }
+
+    #[test]
+    fn app_error_builders_and_display_are_consistent() {
+        let error = AppError::new(ErrorCode::NetworkError);
+        assert!(!error.retryable);
+        assert_eq!(error.retry_after_ms, None);
+        assert!(!error.trace_id.is_empty());
+
+        let error = error.retryable();
+        assert!(error.retryable);
+
+        let error = error.retry_after(1500);
+        assert!(error.retryable);
+        assert_eq!(error.retry_after_ms, Some(1500));
+
+        let error = error.with_message("自定义错误");
+        assert_eq!(error.message, "自定义错误");
+        assert_eq!(
+            error.to_string(),
+            format!("自定义错误 ({})", error.trace_id)
+        );
+    }
+}
