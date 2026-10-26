@@ -90,7 +90,7 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 | T-36 mock E2E 3 次 | 完成 | 原生真实网络 E2E 6 次连续通过；mock 全链路 3/3 通过，见 §4.4.5 |
 | T-37 真实网络/登录/CR-02 | 部分 | 公开视频解析/播放/seek 通过；登录过期/权限/地区/完整 Cookie 待 S6 |
 | T-38 不落盘/安全/缓存扫描 | 完成（本机） | 10 分钟 soak 后 `mediaFiles=[]`、`existingCacheDirs=[]`、`secretPatterns=[]`；`shutdown_complete`；干净 VM 仍待 S6 |
-| T-39 性能/覆盖率/干净构建/依赖 | 部分（性能已达标；CI/VM 待办） | 覆盖率、release 构建、干净构建 116s、本机安装冒烟通过；npm 生产依赖 0 漏洞；Rust Windows target OSV 审计 0 漏洞；seek p95 538ms 已达标；CI 实跑与干净 VM 待 S6/S7 |
+| T-39 性能/覆盖率/干净构建/依赖 | 部分（性能已达标；CI/VM 待办） | 覆盖率、release 构建、干净构建 128.7s、本机安装冒烟通过；npm 生产依赖 0 漏洞；Rust Windows target OSV 审计 0 漏洞；seek p95 538ms 已达标；CI 实跑与干净 VM 待 S6/S7 |
 
 ## 4. 测试与证据
 
@@ -189,7 +189,7 @@ SHA256：
 - 完整 `npm audit`：5 个仅开发依赖告警（2 moderate、1 high、2 critical，位于 `vitest`/`tinypool`/`glob`）；因“不新增安装”约束及修复需要破坏性升级，未自动修复。
 - Rust 依赖审计：`cargo-audit`/`cargo-deny` 未安装；按“不新增安装”约束，改用仓库内 `scripts/rust-osv-audit.mjs`（OSV API + `cargo metadata`，不新增安装）。Windows target（`x86_64-pc-windows-msvc`）323 个包 **0 漏洞**。全 target 482 个包有 2 个 Linux GTK/WebKitGTK 目标依赖告警：`glib 0.18.5`（RUSTSEC-2024-0429 / GHSA-wrw7-89jp-8q8g，`VariantStrIter` 不健全）与 `proc-macro-error 1.0.4`（RUSTSEC-2024-0370，未维护）；`cargo tree -i` 在 Windows target 无输出，确认不进入 Windows 构建/运行时。复跑：`node scripts/rust-osv-audit.mjs`、`node scripts/rust-osv-audit.mjs --all-targets`；报告写入系统临时目录（`chaptune-osv-rust.json` / `chaptune-osv-rust-all.json`）。
 - release 二进制和 NSIS/MSI 安装包已在本机生成；干净 Windows 10/11 VM 和 GitHub CI 实跑仍未完成。
-- 干净构建：2026-10-26 使用空 `target-clean`，先 `npm run build`（2.967s），再 `cargo build --release --workspace`（113.345s），总计 116.317s（约 1 分 56 秒），≤30 分钟；该计时不含 NSIS/MSI 安装包打包。
+- 干净构建：2026-10-26 使用空 `target-clean`，先 `npm run build`（3.242s），再 `cargo build --release --workspace`（125.437s），总计 128.679s（约 2 分 9 秒），≤30 分钟；该计时不含 NSIS/MSI 安装包打包。
 
 #### 4.4.4 无安装诊断模式与跨域 Cookie 哨兵检查
 
@@ -241,7 +241,7 @@ SHA256：
 7. 权限/无音频/畸形 JSON/WBI 错误映射。
 8. 10 分钟播放/seek/切歌不落盘 soak：**本机已完成**（§4.4.1）；干净 VM 复跑仍待 S6。
 9. P-02 多 P + 章节混合真实样本（目前仅 fixture）；2026-10-26 抽查 `BV1SknF6KE5g`（4P）与 `BV11XhF6REBv`（49P 的前 10P）各页 `view_points=0`，仍未找到混合样本。
-10. 性能：启动/首帧/seek/代理纯开销 p95 在本机 25 次新样本中均已达标（§4.4.2）；干净构建 116s、Rust Windows target 依赖审计 0 漏洞已完成；干净 Windows 10/11 VM 的安装/卸载/启动冒烟（本机冒烟已通过）与 CI 实跑仍待 S6/S7。
+10. 性能：启动/首帧/seek/代理纯开销 p95 在本机 25 次新样本中均已达标（§4.4.2）；干净构建 128.7s、Rust Windows target 依赖审计 0 漏洞已完成；干净 Windows 10/11 VM 的安装/卸载/启动冒烟（本机冒烟已通过）与 CI 实跑仍待 S6/S7。
 
 ## 7. 发布判定
 
