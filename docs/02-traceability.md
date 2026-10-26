@@ -553,7 +553,7 @@
 | TC-23 真实登录/权限 | 部分 | 跨域 Cookie 代理哨兵通过（假 Cookie：API `cookie_present=true`、媒体上游 `upstream_cookie_present=false`；见 `docs/15` §4.4.4）；2026-10-26 诊断复跑因凭据库已有 Cookie 按设计中止，未覆盖真实凭据；用户口头确认 UI 显示“已登录 B 站账号”，但无 `is_login` 诊断值/操作序列，见 `docs/15` §4.4.7 与 `docs/evidence/s6-real-account/user-reported.json`；真实 SESSDATA 过期/撤销、完整 Cookie、私密/付费/地区仍待用户本机执行；不得在聊天中提供 SESSDATA/Cookie |
 | TC-24 休眠/恢复 | 未执行 | 需真机休眠/恢复测试 |
 | TC-25 真实 403/410/412 | 未执行 | mock 已覆盖；真实过期流一次重试仍待真机 |
-| TC-26 权限/无音频/畸形 JSON/WBI | 未执行 | 需真实权限/无音频/畸形响应样本 |
+| TC-26 权限/无音频/畸形 JSON/WBI | 部分（mock 已覆盖） | 单元/fixture 已覆盖 403→`ACCESS_DENIED`、410→`VIDEO_NOT_FOUND`、412/WBI→`SIGNATURE_FAILED`、无音频→`NO_AUDIO_TRACK`、畸形/超大 JSON→`API_CHANGED`；真实权限/无音频/畸形响应样本仍待真机 |
 
 ### 10.2 关闭顺序
 
