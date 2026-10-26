@@ -101,6 +101,7 @@ S5 已按 S3 架构和 S4 任务实现 Windows MVP 主路径：
 | `cargo fmt --all -- --check` | 通过 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 |
 | `cargo test --workspace` | 71 个测试通过（2026-10-26 复跑） |
+| `cargo test -p chaptune --features mock-e2e` | 17 个测试通过（含 mock WAV/Range） |
 | `npm run lint` | 通过 |
 | `npm test` | 24 个测试通过 |
 | `npm run build` | 通过 |
