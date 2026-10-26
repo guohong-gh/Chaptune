@@ -509,7 +509,7 @@
 |---|---|---|
 | T-30–T-35 | 完成 | Rust 71 测试、前端 24 测试；覆盖 core/adapter/proxy/storage/auth/UI；新增 412、CDN 备份回退与本地代理开销断言 |
 | T-36 | 完成 | 原生真实网络 E2E 6 次连续通过；mock E2E 3/3 通过；`docs/evidence/s6-mock-e2e/summary.json` |
-| T-37 | 部分 | 公开视频解析/播放/seek 通过；跨域 Cookie 代理哨兵通过；登录过期/真实账号完整 Cookie/权限/地区待 S6 |
+| T-37 | 部分 | 公开视频解析/播放/seek 通过；跨域 Cookie 代理哨兵通过；用户口头确认 UI 已登录但未留诊断/操作序列；登录过期/真实账号完整 Cookie/权限/地区待 S6 |
 | T-38 | 完成（本机） | 10 分钟 soak 后退出：WebView2 四个媒体缓存目录缺失、TEMP 无媒体、日志无敏感串；干净 VM 待 S6 |
 | T-39 | 部分（性能/覆盖率已过；CI/VM 待办） | workspace 85.54%、核心 crate 均 ≥80%、前端 81.38%；release 构建、干净构建 128.7s、本机安装、Rust Windows target OSV 审计 0 漏洞；seek p95 538ms 已过；CI 实跑、干净 VM 待 S6/S7 |
 
@@ -538,7 +538,7 @@
 ## 10. S6 验收进展（2026-10-26）
 
 - 结论：**S6 未通过，`CR-02` 仍开放，`0.1.0` 不可发布**。
-- 本机新增证据：10 分钟 soak + 退出扫描、25 次优化后性能采样、Rust/前端覆盖率复跑、npm/Rust 依赖审计、干净构建计时、无安装诊断模式与跨域 Cookie 代理哨兵检查、mock 全链路 3 次。
+- 本机新增证据：10 分钟 soak + 退出扫描、25 次优化后性能采样、Rust/前端覆盖率复跑、npm/Rust 依赖审计、干净构建计时、无安装诊断模式与跨域 Cookie 代理哨兵检查、mock 全链路 3 次；用户口头确认 UI 已登录（未提供诊断/操作序列，记为部分证据）。
 - 详细数据：`docs/15-s5-implementation-report.md` §4.4。
 
 ### 10.1 TC 执行状态
@@ -550,7 +550,7 @@
 | TC-28 覆盖率 | 通过 | Rust 71 测试/workspace 85.54%；core 97.86%、adapters 93.42%、proxy 87.25%、storage 92.45%；前端 24 测试/81.38% |
 | TC-29 E2E/安装 | 部分 | 原生真实网络 E2E 连续 6 次、性能路径 25 次成功、mock 全链路 3 次；最新 NSIS 安装/启动/关闭/卸载冒烟通过且退出缓存为 0（`docs/evidence/s6-installer/nsis-smoke.json`）；干净 Windows 10/11 VM 安装/卸载待 S6 |
 | TC-30 干净构建/审计 | 部分 | release/NSIS/MSI 本机构建与安装冒烟通过；干净构建 128.7s（≤30min）；Rust Windows target OSV 审计 0 漏洞；GitHub CI 实跑、干净 VM 待 S6/S7 |
-| TC-23 真实登录/权限 | 部分 | 跨域 Cookie 代理哨兵通过（假 Cookie：API `cookie_present=true`、媒体上游 `upstream_cookie_present=false`；见 `docs/15` §4.4.4）；2026-10-26 诊断复跑因凭据库已有 Cookie 按设计中止，未覆盖真实凭据；真实 SESSDATA 过期/撤销、完整 Cookie、私密/付费/地区仍待用户本机执行；不得在聊天中提供 SESSDATA/Cookie |
+| TC-23 真实登录/权限 | 部分 | 跨域 Cookie 代理哨兵通过（假 Cookie：API `cookie_present=true`、媒体上游 `upstream_cookie_present=false`；见 `docs/15` §4.4.4）；2026-10-26 诊断复跑因凭据库已有 Cookie 按设计中止，未覆盖真实凭据；用户口头确认 UI 显示“已登录 B 站账号”，但无 `is_login` 诊断值/操作序列，见 `docs/15` §4.4.7 与 `docs/evidence/s6-real-account/user-reported.json`；真实 SESSDATA 过期/撤销、完整 Cookie、私密/付费/地区仍待用户本机执行；不得在聊天中提供 SESSDATA/Cookie |
 | TC-24 休眠/恢复 | 未执行 | 需真机休眠/恢复测试 |
 | TC-25 真实 403/410/412 | 未执行 | mock 已覆盖；真实过期流一次重试仍待真机 |
 | TC-26 权限/无音频/畸形 JSON/WBI | 未执行 | 需真实权限/无音频/畸形响应样本 |

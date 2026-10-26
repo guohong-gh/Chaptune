@@ -154,7 +154,7 @@
 | P-11 权限/无音频/畸形 | TC-26 | 稳定错误；无视频请求 | 阻止发布 |
 | P-07 soak | TC-27 | 0 媒体文件/签名 | 阻止发布 |
 
-执行注记（2026-10-26）：跨域 Cookie 的代理/媒体链路已用固定假 Cookie 做运行时哨兵检查并通过（API `cookie_present=true`，媒体上游 `upstream_cookie_present=false`；见 `docs/15-s5-implementation-report.md` §4.4.4）。该检查不覆盖真实账号完整 Cookie、重定向到其他域名或登录过期/权限，因此本行仍不签字关闭。
+执行注记（2026-10-26）：跨域 Cookie 的代理/媒体链路已用固定假 Cookie 做运行时哨兵检查并通过（API `cookie_present=true`，媒体上游 `upstream_cookie_present=false`；见 `docs/15-s5-implementation-report.md` §4.4.4）。该检查不覆盖真实账号完整 Cookie、重定向到其他域名或登录过期/权限，因此本行仍不签字关闭。用户同日口头确认 UI 显示“已登录 B 站账号”，但未提供 `is_login` 诊断值或完整操作序列，仅记为部分证据（`docs/15` §4.4.7），不改变本表签字状态。
 
 ## 8. 测试数据与证据管理
 

@@ -1,0 +1,11 @@
+{
+  "recordedAt": "2026-10-26",
+  "source": "user-reported in chat",
+  "uiStatus": "已登录 B 站账号",
+  "diagnosticsIsLogin": null,
+  "operationSequence": null,
+  "playbackChecks": null,
+  "status": "partial",
+  "cr02Closed": false,
+  "note": "Only a user-reported UI status. No diagnostics summary or operation sequence was provided; this does not close TC-23."
+}
