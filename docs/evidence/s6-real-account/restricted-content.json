@@ -1,0 +1,12 @@
+{
+  "recordedAt": "2026-10-27",
+  "source": "user-reported",
+  "tested": false,
+  "reasons": {
+    "privatePaid": "No available BV sample; user has not purchased charged videos.",
+    "region": "User chose not to test region restrictions."
+  },
+  "status": "not-tested",
+  "cr02Closed": false,
+  "note": "Private/paid/region remains a release blocker. CR-02 requires a formal CR or a real sample; no verbal waiver."
+}

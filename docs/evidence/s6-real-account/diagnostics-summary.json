@@ -64,11 +64,14 @@
     "seek": null,
     "note": "User confirmed first-track playback and auto-next; diagnostics show two playurl + media sequences at 03:08:06 and 03:08:37."
   },
+  "sessdataExpiry": {
+    "status": "passed-user-confirmed",
+    "evidence": "sessdata-revocation.json"
+  },
   "status": "partial",
   "cr02Closed": false,
   "remaining": [
-    "deliberate SESSDATA expiry/revocation and re-import flow",
-    "private/paid/region-restricted video",
+    "private/paid/region-restricted video (see restricted-content.json)",
     "full Cookie set and redirects to other domains",
     "explicit seek confirmation on the real account path",
     "system sleep/restore",

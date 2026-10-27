@@ -509,7 +509,7 @@
 |---|---|---|
 | T-30–T-35 | 完成 | Rust 71 测试、前端 24 测试；覆盖 core/adapter/proxy/storage/auth/UI；新增 412、CDN 备份回退与本地代理开销断言 |
 | T-36 | 完成 | 原生真实网络 E2E 6 次连续通过；mock E2E 3/3 通过；`docs/evidence/s6-mock-e2e/summary.json` |
-| T-37 | 部分 | 公开视频解析/播放/seek 通过；跨域 Cookie 代理哨兵通过；真实账号登录/解析/播放/自动下一段通过，媒体上游无 Cookie；故意过期/撤销、完整 Cookie/重定向、权限/地区待 S6 |
+| T-37 | 部分 | 公开视频解析/播放/seek 通过；跨域 Cookie 代理哨兵通过；真实账号登录/解析/播放/自动下一段通过，媒体上游无 Cookie；SESSDATA 过期/撤销用户本机确认（条件通过）；私密/付费/地区（无样本/未测）、完整 Cookie/重定向待 S6 |
 | T-38 | 完成（本机） | 10 分钟 soak 后退出：WebView2 四个媒体缓存目录缺失、TEMP 无媒体、日志无敏感串；干净 VM 待 S6 |
 | T-39 | 部分（性能/覆盖率已过；CI/VM 待办） | workspace 85.54%、核心 crate 均 ≥80%、前端 81.38%；release 构建、干净构建 128.7s、本机安装、Rust Windows target OSV 审计 0 漏洞；seek p95 538ms 已过；CI 实跑、干净 VM 待 S6/S7 |
 
@@ -538,7 +538,7 @@
 ## 10. S6 验收进展（2026-10-26 至 2026-10-27）
 
 - 结论：**S6 未通过，`CR-02` 仍开放，`0.1.0` 不可发布**。
-- 本机新增证据：10 分钟 soak + 退出扫描、25 次优化后性能采样、Rust/前端覆盖率复跑、npm/Rust 依赖审计、干净构建计时、无安装诊断模式与跨域 Cookie 代理哨兵检查、mock 全链路 3 次；真实账号登录/解析/播放/自动下一段诊断已补证（`docs/evidence/s6-real-account/diagnostics-summary.json`）。
+- 本机新增证据：10 分钟 soak + 退出扫描、25 次优化后性能采样、Rust/前端覆盖率复跑、npm/Rust 依赖审计、干净构建计时、无安装诊断模式与跨域 Cookie 代理哨兵检查、mock 全链路 3 次；真实账号登录/解析/播放/自动下一段诊断已补证（`docs/evidence/s6-real-account/diagnostics-summary.json`），SESSDATA 过期/撤销已由用户本机确认（`docs/evidence/s6-real-account/sessdata-revocation.json`）。
 - 详细数据：`docs/15-s5-implementation-report.md` §4.4。
 
 ### 10.1 TC 执行状态
@@ -550,14 +550,14 @@
 | TC-28 覆盖率 | 通过 | Rust 71 测试/workspace 85.54%；core 97.86%、adapters 93.42%、proxy 87.25%、storage 92.45%；前端 24 测试/81.38% |
 | TC-29 E2E/安装 | 部分 | 原生真实网络 E2E 连续 6 次、性能路径 25 次成功、mock 全链路 3 次；最新 NSIS 安装/启动/关闭/卸载冒烟通过且退出缓存为 0（`docs/evidence/s6-installer/nsis-smoke.json`）；干净 Windows 10/11 VM 安装/卸载待 S6 |
 | TC-30 干净构建/审计 | 部分 | release/NSIS/MSI 本机构建与安装冒烟通过；干净构建 128.7s（≤30min）；Rust Windows target OSV 审计 0 漏洞；GitHub CI 实跑、干净 VM 待 S6/S7 |
-| TC-23 真实登录/权限 | 部分（真实登录/播放已补证） | 跨域 Cookie 代理哨兵通过（假 Cookie：API `cookie_present=true`、媒体上游 `upstream_cookie_present=false`；见 `docs/15` §4.4.4）；2026-10-27 真实账号诊断：首次 nav 在 Cookie 已存在时 `api_code=-101`/`is_login=false`，重新保存后 `api_code=0`/`is_login=true`；view/player/playurl 均 0；媒体上游 206 且无 Cookie；解析 6 章、播放/自动下一段通过；见 `docs/15` §4.4.7 与 `docs/evidence/s6-real-account/diagnostics-summary.json`；故意 SESSDATA 过期/撤销、完整 Cookie/重定向、私密/付费/地区仍待用户本机执行；不得在聊天中提供 SESSDATA/Cookie |
+| TC-23 真实登录/权限 | 部分（真实登录/播放/SESSDATA 已补证） | 跨域 Cookie 代理哨兵通过（假 Cookie：API `cookie_present=true`、媒体上游 `upstream_cookie_present=false`；见 `docs/15` §4.4.4）；2026-10-27 真实账号诊断：首次 nav 在 Cookie 已存在时 `api_code=-101`/`is_login=false`，重新保存后 `api_code=0`/`is_login=true`；view/player/playurl 均 0；媒体上游 206 且无 Cookie；解析 6 章、播放/自动下一段通过；见 `docs/15` §4.4.7 与 `docs/evidence/s6-real-account/diagnostics-summary.json`；SESSDATA 过期/撤销已由用户本机确认（退出后校验不通过、重新登录后通过；无日志/截图，见 `sessdata-revocation.json`）；私密/付费/地区无样本/未测，完整 Cookie/重定向仍待用户本机执行；不得在聊天中提供 SESSDATA/Cookie |
 | TC-24 休眠/恢复 | 未执行 | 需真机休眠/恢复测试 |
 | TC-25 真实 403/410/412 | 未执行 | mock 已覆盖；真实过期流一次重试仍待真机 |
 | TC-26 权限/无音频/畸形 JSON/WBI | 部分（mock 已覆盖） | 单元/fixture 已覆盖 403→`ACCESS_DENIED`、410→`VIDEO_NOT_FOUND`、412/WBI→`SIGNATURE_FAILED`、无音频→`NO_AUDIO_TRACK`、畸形/超大 JSON→`API_CHANGED`；真实权限/无音频/畸形响应样本仍待真机 |
 
 ### 10.2 关闭顺序
 
-1. 用户在本机完成 TC-23/24/25/26，回填脱敏证据；跨域代理哨兵、真实账号登录/播放/自动下一段已完成，故意过期/撤销、完整 Cookie/重定向仍需复核；不得在聊天中粘贴 Cookie/SESSDATA。
+1. 用户在本机完成 TC-23/24/25/26，回填脱敏证据；跨域代理哨兵、真实账号登录/播放/自动下一段、SESSDATA 过期/撤销已完成；私密/付费/地区无样本/未测（需 CR 或样本），完整 Cookie/重定向仍需复核；不得在聊天中粘贴 Cookie/SESSDATA。
 2. 完成 TC-29 干净 Windows 10/11 VM 安装/卸载/启动（mock 3 次已完成）。
 3. 完成 TC-30 GitHub CI 实跑与干净 VM 安装/卸载/启动；干净构建与 Rust Windows target 审计已完成。
 4. 在干净参考机/VM 复测性能，确认 seek p95 与启动/首帧在参考环境仍达标。

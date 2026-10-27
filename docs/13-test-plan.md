@@ -146,15 +146,17 @@
 
 | 条件 | 证据 | 关闭标准 | 未关闭 |
 |---|---|---|---|
-| SESSDATA 过期/撤销 | TC-23 日志/脱敏截图 | `AUTH_EXPIRED` 提示；可重新导入 | 阻止发布 |
+| SESSDATA 过期/撤销 | TC-23 日志/脱敏截图 | `AUTH_EXPIRED` 提示；可重新导入 | 条件通过（用户确认；缺日志/截图） |
 | 跨域 Cookie | TC-23 重定向/代理测试 | 非 B 站域 Cookie 0 | 阻止发布 |
-| 私有/付费/地区 | TC-23/26 真机 | `ACCESS_DENIED`；不绕过 | 阻止发布 |
+| 私有/付费/地区 | TC-23/26 真机 | `ACCESS_DENIED`；不绕过 | 阻止发布（无样本；需 CR） |
 | P-05 休眠 | TC-24 真机 | 恢复可播放或明确错误；无崩溃 | 阻止发布 |
 | P-06 403/410/412 | TC-25 mock+真实 | `STREAM_EXPIRED` + 一次重试 | 阻止发布 |
 | P-11 权限/无音频/畸形 | TC-26 | 稳定错误；无视频请求 | 阻止发布 |
 | P-07 soak | TC-27 | 0 媒体文件/签名 | 阻止发布 |
 
-执行注记（2026-10-27）：跨域 Cookie 的代理/媒体链路已用固定假 Cookie 做运行时哨兵检查并通过（API `cookie_present=true`，媒体上游 `upstream_cookie_present=false`；见 `docs/15-s5-implementation-report.md` §4.4.4）。真实账号补充诊断：首次 nav 在 Cookie 已存在时返回 `api_code=-101`/`is_login=false`，重新保存 Cookie 后返回 `0`/`true`；view/player/playurl 均为 0；媒体上游 206 且 `client_cookie_present=false`、`upstream_cookie_present=false`；解析 6 章，播放/自动下一段通过（`docs/15` §4.4.7、`docs/evidence/s6-real-account/diagnostics-summary.json`）。仍不签字：故意的 SESSDATA 过期/撤销、完整 Cookie/重定向、私密/付费/地区、seek 明示、休眠/恢复、真实 403/410/412、干净 VM/CI 未覆盖。
+执行注记（2026-10-27）：跨域 Cookie 的代理/媒体链路已用固定假 Cookie 做运行时哨兵检查并通过（API `cookie_present=true`，媒体上游 `upstream_cookie_present=false`；见 `docs/15-s5-implementation-report.md` §4.4.4）。真实账号补充诊断：首次 nav 在 Cookie 已存在时返回 `api_code=-101`/`is_login=false`，重新保存 Cookie 后返回 `0`/`true`；view/player/playurl 均为 0；媒体上游 206 且 `client_cookie_present=false`、`upstream_cookie_present=false`；解析 6 章，播放/自动下一段通过（`docs/15` §4.4.7、`docs/evidence/s6-real-account/diagnostics-summary.json`）。SESSDATA 过期/撤销已由用户本机确认：退出 B 站账户后 UI 显示“Cookie 已保存，但登录校验未通过”，重新登录后显示“已登录 B 站账号/登录状态有效”（无日志/截图，`docs/evidence/s6-real-account/sessdata-revocation.json`）。仍不签字：完整 Cookie/重定向、私密/付费/地区（用户无样本、未购买充电视频、地区不测）、seek 明示、休眠/恢复、真实 403/410/412、干净 VM/CI。
+
+补充（2026-10-27）：私密/付费/地区限制未测试（用户无可用 BV、未购买充电视频、地区限制不测）；该行仍阻止发布。按 `docs/change-requests.md` 的未决 CR 候选，需新 CR 决定替代验证或范围豁免，或补真实样本；不得口头豁免。
 
 补充（2026-10-26）：TC-26 的 403/410/412、无音频、畸形/超大 JSON、WBI `-412` 映射已有单元/fixture 覆盖；真实权限/无音频/畸形响应样本仍待真机，因此 P-11 行仍不签字关闭。
 

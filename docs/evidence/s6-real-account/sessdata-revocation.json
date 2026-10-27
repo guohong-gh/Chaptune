@@ -1,0 +1,23 @@
+{
+  "recordedAt": "2026-10-27",
+  "source": "user-reported local test",
+  "procedure": [
+    "退出 B 站账户",
+    "应用校验登录，显示不通过",
+    "重新登录 B 站账户并再次使用 Cookie",
+    "应用校验登录，显示通过"
+  ],
+  "result": {
+    "loggedOutValidation": "failed",
+    "afterReloginValidation": "passed"
+  },
+  "ui": {
+    "loggedOut": "Cookie 已保存，但登录校验未通过",
+    "afterRelogin": "已登录 B 站账号 / 登录状态有效"
+  },
+  "errorCode": null,
+  "screenshot": null,
+  "status": "passed-user-confirmed",
+  "cr02Row": "SESSDATA 过期/撤销",
+  "note": "User confirmed the flow in chat. Exact AUTH_EXPIRED text/code was not recorded; validation failure and re-login recovery were observed."
+}
