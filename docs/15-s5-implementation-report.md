@@ -160,7 +160,7 @@ SHA256：
 
 ### 4.4 S6 追加证据（2026-10-26）
 
-环境：Windows 11 开发机；`tauri-driver` + `msedgedriver 146.0.3856.109`；性能使用 2026-10-26 重建的 release 二进制 `target/release/chaptune.exe`，测试视频 `BV1Xdnc6jEbL`（6 章节）；所有探针 `muted=true`、`volume=0`。
+环境：Windows 11 开发机；`tauri-driver` + `msedgedriver 146.0.3856.109`；性能使用 2026-10-26 重建的 release 二进制 `target/release/chaptune.exe`，测试视频 `BV1Xdnc6jEbL`（6 章节）；所有探针 `muted=true`、`volume=0`。S6 执行台账（Excel）：`docs/evidence/s6-test-plan/聆章_S6测试计划_2026-10-27.xlsx`。
 
 #### 4.4.1 10 分钟 soak
 
