@@ -1,0 +1,25 @@
+{
+  "capturedAt": "2026-10-27T12:02:59+08:00",
+  "command": "cargo test -p chaptune-stream-proxy -- --nocapture",
+  "testsPassed": 9,
+  "testsFailed": 0,
+  "matrix": {
+    "fullGet": "200, body 16 bytes, audio/mp4, no-store",
+    "head": "200, Content-Length 16, empty body",
+    "range2_5": "206, Content-Range bytes 2-5/16, body 2345",
+    "openEnded8_": "206, Content-Range bytes 8-15/16, body 89abcdef",
+    "suffix_4": "206, Content-Range bytes 12-15/16, body cdef",
+    "headRange2_5": "206, Content-Range bytes 2-5/16, empty body",
+    "unsatisfiable99_": "416, Content-Range bytes */16, one upstream event",
+    "range0_15": "206, 16 bytes, 20 samples"
+  },
+  "proxyRangeP95Ms": 1.1544,
+  "performanceProxyRangeP95Ms": 233,
+  "performanceRangeSamples": 25,
+  "ok": true,
+  "notes": [
+    "Loopback Range overhead measured by local_proxy_range_overhead_is_within_budget.",
+    "Real CDN Range measured by scripts/performance-smoke.mjs; 25/25 responses were 206.",
+    "No media files or secrets are stored in this evidence."
+  ]
+}

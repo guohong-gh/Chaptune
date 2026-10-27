@@ -1,0 +1,25 @@
+{
+    "startedAt":  "2026-10-27T11:58:00.7663506+08:00",
+    "installer":  "F:\\vibeCoding\\Chaptune\\target\\release\\bundle\\msi\\聆章_0.1.0_x64_zh-CN.msi",
+    "sha256":  "97770B374E97BADAA4400ECF23F8699C5E6081EEAF58F8AD56BFF09A12B85EC3",
+    "installMode":  "per-user (ALLUSERS=2 MSIINSTALLPERUSER=1)",
+    "installDir":  "C:\\Users\\34355\\AppData\\Local\\Temp\\opencode\\chaptune-msi-evidence-20261027-115800",
+    "installed":  true,
+    "installExitCode":  0,
+    "exePath":  "C:\\Users\\34355\\AppData\\Local\\Temp\\opencode\\chaptune-msi-evidence-20261027-115800\\chaptune.exe",
+    "started":  true,
+    "windowCreated":  true,
+    "closedNormally":  true,
+    "shutdownComplete":  true,
+    "cacheDirsRemaining":  0,
+    "cacheDirs":  [
+
+                  ],
+    "uninstalled":  true,
+    "uninstallExitCode":  0,
+    "leftover":  false,
+    "ok":  true,
+    "notes":  [
+                  "Default per-machine MSI install returned 1603/1925 without elevation; smoke used per-user ALLUSERS=2 MSIINSTALLPERUSER=1 with an explicit INSTALLDIR."
+              ]
+}

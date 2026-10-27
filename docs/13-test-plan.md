@@ -6,7 +6,7 @@
 - 状态：**S4 门禁通过**（AI 自检 + QA 检查清单；见 `docs/14-s4-gate-review.md`）
 - 关联：`docs/02-traceability.md`、`docs/12-s4-detailed-design.md`、`docs/11-ui-design.md`、`docs/09-nonfunctional-design.md`、CR-02
 - 说明：本计划定义测试层级、用例、环境、数据、通过条件和 S6 验收门禁；不包含生产代码。真实网络测试使用公开/授权样本，不提交真实 Cookie/完整 URL。
-- S6 执行台账（Excel）：`docs/evidence/s6-test-plan/聆章_S6测试计划_2026-10-27.xlsx`
+- S6 执行台账（Excel）：`docs/evidence/s6-test-plan/聆章_S6测试计划_2026-10-27.xlsx`；该工作簿只列需要人工操作的用例，自动化测试由 AI 直接执行，结果见 `docs/15-s5-implementation-report.md` 与 `docs/evidence/`。
 
 ## 1. 测试目标与范围
 

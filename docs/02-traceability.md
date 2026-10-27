@@ -1,7 +1,7 @@
 # Chaptune（聆章）— S1 需求追踪矩阵（初版）
 
 - 文档版本：v0.5（S1 基线 + S3 设计落点 + S4 任务 + S5 结果 + S6 进展）
-- 日期：2026-10-22（基线）；2026-10-24（门禁/S3/S4/S5 回填）；2026-10-26（S6 本机证据回填）
+- 日期：2026-10-22（基线）；2026-10-24（门禁/S3/S4/S5 回填）；2026-10-26（S6 本机证据回填）；2026-10-27（MSI/Range 与本机证据回填）
 - 状态：**S1 已冻结；S3 设计落点、S4 任务、S5 自测结果与 S6 本机进展已回填；S6 独立验收未完成；`CR-02` 仍开放**（AI 自检；PO 于 2026-10-24 授权继续开发第一版）
 - 用途：把 FR/NFR 映射到可执行验收标准（AC）；S3/S4/S5/S6 在本文件追加设计落点、任务编号、测试用例与执行结果。
 - 说明：本文件不包含架构设计或代码。验收方法中的真实视频/账号信息在 S2 选定并脱敏记录。
@@ -538,17 +538,18 @@
 ## 10. S6 验收进展（2026-10-26 至 2026-10-27）
 
 - 结论：**S6 未通过，`CR-02` 仍开放，`0.1.0` 不可发布**。
-- 本机新增证据：10 分钟 soak + 退出扫描、25 次优化后性能采样、Rust/前端覆盖率复跑、npm/Rust 依赖审计、干净构建计时、无安装诊断模式与跨域 Cookie 代理哨兵检查、mock 全链路 3 次；真实账号登录/解析/播放/自动下一段诊断已补证（`docs/evidence/s6-real-account/diagnostics-summary.json`），SESSDATA 过期/撤销已由用户本机确认（`docs/evidence/s6-real-account/sessdata-revocation.json`）。
+- 本机新增证据：10 分钟 soak + 退出扫描、25 次优化后性能采样、Range 矩阵 9/9、Rust/前端覆盖率复跑、npm/Rust 依赖审计、干净构建计时、无安装诊断模式与跨域 Cookie 代理哨兵检查、mock 全链路 3 次、NSIS/MSI 安装冒烟；真实账号登录/解析/播放/自动下一段诊断已补证（`docs/evidence/s6-real-account/diagnostics-summary.json`），SESSDATA 过期/撤销已由用户本机确认（`docs/evidence/s6-real-account/sessdata-revocation.json`）。
 - 详细数据：`docs/15-s5-implementation-report.md` §4.4。
+- S6 人工台账（Excel）只列人工用例；自动化测试由 AI 直接执行，结果见 `docs/15` 与 `docs/evidence/`。
 
 ### 10.1 TC 执行状态
 
 | TC | 状态 | 证据/剩余条件 |
 |---|---|---|
-| TC-16 性能 | 通过（本机） | 25 次优化后 release 样本：启动 p95 1026ms、首帧 p95 803ms、seek p95 538ms、代理纯开销约 0.66ms；seek 0/25 >2s；仍需干净参考机/VM 复测 |
+| TC-16 性能 | 通过（本机） | 25 次优化后 release 样本：启动 p95 1026ms、首帧 p95 803ms、seek p95 538ms、代理纯开销约 0.66ms；seek 0/25 >2s；Range 矩阵 9/9，本地 p95 1.1544ms，真实 CDN 25/25 206；仍需干净参考机/VM 复测 |
 | TC-27 soak | 通过（本机） | 41 ticks、17 seeks、7 switches；2 次结尾 `ended`/2 次结束恢复为预期；0 WARN/ERROR/panic/upstream_failed；扫描 `ok=true` |
 | TC-28 覆盖率 | 通过 | Rust 71 测试/workspace 85.54%；core 97.86%、adapters 93.42%、proxy 87.25%、storage 92.45%；前端 24 测试/81.38% |
-| TC-29 E2E/安装 | 部分 | 原生真实网络 E2E 连续 6 次、性能路径 25 次成功、mock 全链路 3 次；最新 NSIS 安装/启动/关闭/卸载冒烟通过且退出缓存为 0（`docs/evidence/s6-installer/nsis-smoke.json`）；干净 Windows 10/11 VM 安装/卸载待 S6 |
+| TC-29 E2E/安装 | 部分 | 原生真实网络 E2E 连续 6 次、性能路径 25 次成功、mock 全链路 3 次；最新 NSIS 安装/启动/关闭/卸载冒烟通过且退出缓存为 0（`docs/evidence/s6-installer/nsis-smoke.json`）；MSI per-user 静默安装/启动/关闭/卸载冒烟通过且退出缓存为 0（`docs/evidence/s6-installer/msi-smoke.json`，per-machine 需管理员）；干净 Windows 10/11 VM 安装/卸载待 S6 |
 | TC-30 干净构建/审计 | 部分 | release/NSIS/MSI 本机构建与安装冒烟通过；干净构建 128.7s（≤30min）；Rust Windows target OSV 审计 0 漏洞；GitHub CI 实跑、干净 VM 待 S6/S7 |
 | TC-23 真实登录/权限 | 部分（真实登录/播放/SESSDATA 已补证） | 跨域 Cookie 代理哨兵通过（假 Cookie：API `cookie_present=true`、媒体上游 `upstream_cookie_present=false`；见 `docs/15` §4.4.4）；2026-10-27 真实账号诊断：首次 nav 在 Cookie 已存在时 `api_code=-101`/`is_login=false`，重新保存后 `api_code=0`/`is_login=true`；view/player/playurl 均 0；媒体上游 206 且无 Cookie；解析 6 章、播放/自动下一段通过；见 `docs/15` §4.4.7 与 `docs/evidence/s6-real-account/diagnostics-summary.json`；SESSDATA 过期/撤销已由用户本机确认（退出后校验不通过、重新登录后通过；无日志/截图，见 `sessdata-revocation.json`）；私密/付费/地区无样本/未测，完整 Cookie/重定向仍待用户本机执行；不得在聊天中提供 SESSDATA/Cookie |
 | TC-24 休眠/恢复 | 未执行 | 需真机休眠/恢复测试 |
@@ -558,7 +559,7 @@
 ### 10.2 关闭顺序
 
 1. 用户在本机完成 TC-23/24/25/26，回填脱敏证据；跨域代理哨兵、真实账号登录/播放/自动下一段、SESSDATA 过期/撤销已完成；私密/付费/地区无样本/未测（需 CR 或样本），完整 Cookie/重定向仍需复核；不得在聊天中粘贴 Cookie/SESSDATA。
-2. 完成 TC-29 干净 Windows 10/11 VM 安装/卸载/启动（mock 3 次已完成）。
+2. 完成 TC-29 干净 Windows 10/11 VM 安装/卸载/启动（mock 3 次、NSIS/MSI 本机冒烟已完成）。
 3. 完成 TC-30 GitHub CI 实跑与干净 VM 安装/卸载/启动；干净构建与 Rust Windows target 审计已完成。
 4. 在干净参考机/VM 复测性能，确认 seek p95 与启动/首帧在参考环境仍达标。
 5. 全部 Must AC 与 `CR-02` 条件关闭后，才可评估 `0.1.0` 发布；当前禁止 tag/分发安装包。
