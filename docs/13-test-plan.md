@@ -154,7 +154,7 @@
 | P-11 权限/无音频/畸形 | TC-26 | 稳定错误；无视频请求 | 阻止发布 |
 | P-07 soak | TC-27 | 0 媒体文件/签名 | 阻止发布 |
 
-执行注记（2026-10-26）：跨域 Cookie 的代理/媒体链路已用固定假 Cookie 做运行时哨兵检查并通过（API `cookie_present=true`，媒体上游 `upstream_cookie_present=false`；见 `docs/15-s5-implementation-report.md` §4.4.4）。该检查不覆盖真实账号完整 Cookie、重定向到其他域名或登录过期/权限，因此本行仍不签字关闭。用户同日口头确认 UI 显示“已登录 B 站账号”，但未提供 `is_login` 诊断值或完整操作序列，仅记为部分证据（`docs/15` §4.4.7），不改变本表签字状态。
+执行注记（2026-10-27）：跨域 Cookie 的代理/媒体链路已用固定假 Cookie 做运行时哨兵检查并通过（API `cookie_present=true`，媒体上游 `upstream_cookie_present=false`；见 `docs/15-s5-implementation-report.md` §4.4.4）。真实账号补充诊断：首次 nav 在 Cookie 已存在时返回 `api_code=-101`/`is_login=false`，重新保存 Cookie 后返回 `0`/`true`；view/player/playurl 均为 0；媒体上游 206 且 `client_cookie_present=false`、`upstream_cookie_present=false`；解析 6 章，播放/自动下一段通过（`docs/15` §4.4.7、`docs/evidence/s6-real-account/diagnostics-summary.json`）。仍不签字：故意的 SESSDATA 过期/撤销、完整 Cookie/重定向、私密/付费/地区、seek 明示、休眠/恢复、真实 403/410/412、干净 VM/CI 未覆盖。
 
 补充（2026-10-26）：TC-26 的 403/410/412、无音频、畸形/超大 JSON、WBI `-412` 映射已有单元/fixture 覆盖；真实权限/无音频/畸形响应样本仍待真机，因此 P-11 行仍不签字关闭。
 

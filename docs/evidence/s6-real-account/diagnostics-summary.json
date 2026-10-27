@@ -1,0 +1,79 @@
+{
+  "recordedAt": "2026-10-27",
+  "source": "user-run diagnostics and screenshots",
+  "screenshots": "provided in chat; not committed",
+  "ui": {
+    "status": "已登录 B 站账号",
+    "toast": "登录状态有效"
+  },
+  "nav": [
+    {
+      "at": "2026-10-27T03:05:27.065870Z",
+      "http_status": 200,
+      "api_code": -101,
+      "cookie_present": true,
+      "is_login": false
+    },
+    {
+      "at": "2026-10-27T03:06:36.221396Z",
+      "http_status": 200,
+      "api_code": 0,
+      "cookie_present": true,
+      "is_login": true
+    },
+    {
+      "at": "2026-10-27T03:06:39.913113Z",
+      "http_status": 200,
+      "api_code": 0,
+      "cookie_present": true,
+      "is_login": true
+    }
+  ],
+  "api": {
+    "view": {
+      "http_status": 200,
+      "api_code": 0,
+      "cookie_present": true
+    },
+    "player": {
+      "http_status": 200,
+      "api_code": 0,
+      "cookie_present": true
+    },
+    "playurl": {
+      "http_status": 200,
+      "api_code": 0,
+      "cookie_present": true,
+      "observations": 2
+    }
+  },
+  "media": {
+    "status": 206,
+    "host": "*.edge.mountaintoys.cn",
+    "client_cookie_present": false,
+    "upstream_cookie_present": false
+  },
+  "parse": {
+    "trackCount": 6,
+    "page": "1P",
+    "title": "中文已死：为什么我们越来越不敢好好说话？"
+  },
+  "playback": {
+    "firstTrack": true,
+    "autoNext": true,
+    "seek": null,
+    "note": "User confirmed first-track playback and auto-next; diagnostics show two playurl + media sequences at 03:08:06 and 03:08:37."
+  },
+  "status": "partial",
+  "cr02Closed": false,
+  "remaining": [
+    "deliberate SESSDATA expiry/revocation and re-import flow",
+    "private/paid/region-restricted video",
+    "full Cookie set and redirects to other domains",
+    "explicit seek confirmation on the real account path",
+    "system sleep/restore",
+    "real 403/410/412 stream expiry",
+    "clean Windows VM and CI run"
+  ],
+  "note": "First nav returned -101 with a stored Cookie; after re-saving the Cookie, nav returned 0/true. Only nav logs is_login; view/player/playurl is_login=None by design. This is a real invalid-login observation, but not a deliberate expiry/revocation test."
+}
