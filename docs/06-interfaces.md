@@ -14,7 +14,7 @@
 - ID：
   - `video.id`：确定性 UUID v5，输入 `"{source}:{sourceVideoId}"`。
   - `track.id`：确定性 UUID v5，输入 `"{source}:{sourceVideoId}:{cid}:{strategy}:{startMs}:{endMs}"`；标题不参与。
-- 敏感值类型：Cookie 使用 `secrecy::SecretString` 包装；`AudioStreamDescriptor` 不实现 `Debug`/`Serialize`，不跨 IPC 暴露上游 URL。
+- 敏感值类型：Cookie 使用 `secrecy::SecretString` 包装；`AudioStreamDescriptor` 不实现 `Serialize`，`Debug` 输出对 URL/头值脱敏，不跨 IPC 暴露上游 URL。
 - 所有字符串输入在 IPC 边界做长度/字符校验；错误只返回稳定码、脱敏中文消息和 `traceId`，不返回原始响应/URL/Cookie。
 
 ## 2. 领域类型（`crates/core`）
@@ -47,11 +47,61 @@ pub struct Track {
     pub page_no: u32,                // 1-based
     pub cid: i64,
     pub title: String,
+    pub custom_title: Option<String>,  // CR-04：只改显示名，原始 title 保留
     pub start_ms: i64,
     pub end_ms: i64,
     pub order_index: u32,            // 0-based
     pub strategy: TrackStrategy,
 }
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedTrack {
+    pub track_id: String,
+    pub video_id: String,
+    pub source_video_id: String,
+    pub video_title: String,
+    pub page_no: u32,
+    pub cid: i64,
+    pub title: String,                // 原始标题快照
+    pub custom_title: Option<String>, // 显示名；空/None 时用 title
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub order_index: u32,
+    pub strategy: TrackStrategy,
+    pub favorited: bool,
+    pub available: bool,              // 当前 tracks 表中是否存在
+    pub created_at_ms: i64,
+    pub updated_at_ms: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Playlist {
+    pub id: String,
+    pub name: String,
+    pub item_count: u32,
+    pub created_at_ms: i64,
+    pub updated_at_ms: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistItem {
+    pub track: SavedTrack,
+    pub position: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistDetail {
+    pub playlist: Playlist,
+    pub items: Vec<PlaylistItem>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MoveDirection { Up, Down }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -82,11 +132,14 @@ pub enum WarningCode {
 ```rust
 pub struct AudioStreamDescriptor {
     pub upstream_url: url::Url,
+    pub fallback_urls: Vec<url::Url>, // 同一音频轨的备份 CDN；仅代理内部回退
     pub headers: http::HeaderMap,     // 只允许 Referer/User-Agent 等安全头
     pub mime_type: String,            // 规范化为 "audio/mp4"
     pub expires_at_ms: Option<i64>,   // 只有平台明确给出时才填；不从 URL 猜测
 }
 ```
+
+- `fallback_urls` 只在主 CDN 返回可重试错误时由代理内部尝试；不预取、不持久化、不写日志、不跨 IPC。
 
 ### 2.1 Track 生成输入与规则
 
@@ -242,6 +295,22 @@ pub trait MetadataStore: Send + Sync {
     fn get_track(&self, track_id: &str) -> Result<Option<Track>, AppError>;
     fn get_settings(&self) -> Result<Settings, AppError>;
     fn set_autoplay_next(&self, enabled: bool) -> Result<Settings, AppError>;
+    fn list_favorites(&self) -> Result<Vec<SavedTrack>, AppError>;
+    fn set_favorite(&self, track_id: &str, favorite: bool) -> Result<SavedTrack, AppError>;
+    fn rename_track(&self, track_id: &str, title: Option<&str>) -> Result<SavedTrack, AppError>;
+    fn list_playlists(&self) -> Result<Vec<Playlist>, AppError>;
+    fn create_playlist(&self, name: &str) -> Result<Playlist, AppError>;
+    fn rename_playlist(&self, playlist_id: &str, name: &str) -> Result<Playlist, AppError>;
+    fn delete_playlist(&self, playlist_id: &str) -> Result<(), AppError>;
+    fn get_playlist(&self, playlist_id: &str) -> Result<PlaylistDetail, AppError>;
+    fn add_to_playlist(&self, playlist_id: &str, track_id: &str) -> Result<PlaylistDetail, AppError>;
+    fn remove_from_playlist(&self, playlist_id: &str, track_id: &str) -> Result<PlaylistDetail, AppError>;
+    fn move_playlist_item(
+        &self,
+        playlist_id: &str,
+        track_id: &str,
+        direction: MoveDirection,
+    ) -> Result<PlaylistDetail, AppError>;
     fn integrity_check(&self) -> Result<(), AppError>;
 }
 
@@ -287,7 +356,9 @@ impl ProxyHandle {
 
 pub struct UpstreamDescriptor {
     pub url: url::Url,                // 只由适配器提供；https；无 userinfo/fragment
+    pub fallback_urls: Vec<url::Url>, // 主 URL 失败时的备份；不写日志
     pub headers: http::HeaderMap,     // 禁止 Cookie/Authorization
+    pub mime_type: String,            // 规范化为 "audio/mp4"
     pub expires_at_ms: Option<i64>,
 }
 
@@ -346,13 +417,29 @@ pub enum UpstreamStatusKind {
 pub struct AppService { /* adapter, store, vault, proxy, settings */ }
 
 impl AppService {
-    pub async fn parse_video(&self, input: &str) -> Result<ParseResult, AppError>;
+    pub async fn parse_video(&self, input: &str) -> Result<ResolvedVideo, AppError>;
     pub async fn list_library(&self) -> Result<Vec<LibraryVideo>, AppError>;
     pub async fn get_video(&self, video_id: &str) -> Result<VideoDetail, AppError>;
     pub async fn prepare_playback(&self, track_id: &str) -> Result<PlaybackSource, AppError>;
     pub fn release_stream(&self, token: &str);
     pub async fn get_settings(&self) -> Result<Settings, AppError>;
     pub async fn set_autoplay_next(&self, enabled: bool) -> Result<Settings, AppError>;
+    pub async fn list_favorites(&self) -> Result<Vec<SavedTrack>, AppError>;
+    pub async fn set_favorite(&self, track_id: &str, favorite: bool) -> Result<SavedTrack, AppError>;
+    pub async fn rename_track(&self, track_id: &str, title: Option<&str>) -> Result<SavedTrack, AppError>;
+    pub async fn list_playlists(&self) -> Result<Vec<Playlist>, AppError>;
+    pub async fn create_playlist(&self, name: &str) -> Result<Playlist, AppError>;
+    pub async fn rename_playlist(&self, playlist_id: &str, name: &str) -> Result<Playlist, AppError>;
+    pub async fn delete_playlist(&self, playlist_id: &str) -> Result<(), AppError>;
+    pub async fn get_playlist(&self, playlist_id: &str) -> Result<PlaylistDetail, AppError>;
+    pub async fn add_to_playlist(&self, playlist_id: &str, track_id: &str) -> Result<PlaylistDetail, AppError>;
+    pub async fn remove_from_playlist(&self, playlist_id: &str, track_id: &str) -> Result<PlaylistDetail, AppError>;
+    pub async fn move_playlist_item(
+        &self,
+        playlist_id: &str,
+        track_id: &str,
+        direction: MoveDirection,
+    ) -> Result<PlaylistDetail, AppError>;
     pub async fn auth_status(&self) -> Result<AuthStatus, AppError>;
     pub async fn import_cookie(&self, input: &str) -> Result<AuthStatus, AppError>;
     pub async fn clear_cookie(&self) -> Result<AuthStatus, AppError>;
@@ -390,15 +477,26 @@ pub struct PlaybackSource {
 | 命令 | 入参 | 返回 | 备注 |
 |---|---|---|---|
 | `get_runtime_config` | 无 | `RuntimeConfig` | 启动时调用；不含秘密 |
-| `parse_video` | `{ input: string }` | `ParseResult` | 校验+解析+持久化 |
+| `parse_video` | `{ input: string }` | `ResolvedVideo` | 校验+解析+持久化 |
 | `list_library` | 无 | `LibraryVideo[]` | 离线可用 |
 | `get_video` | `{ videoId: string }` | `VideoDetail` | 离线可用 |
 | `prepare_playback` | `{ trackId: string }` | `PlaybackSource` | 每次重新解析 |
-| `release_stream` | `{ streamToken: string }` | `null` | 幂等 |
+| `release_stream` | `{ token: string }` | `null` | 幂等 |
 | `get_settings` | 无 | `Settings` | |
 | `set_autoplay_next` | `{ enabled: boolean }` | `Settings` | 立即生效 |
+| `list_favorites` | 无 | `SavedTrack[]` | 只读 SQLite，不访问 B 站 |
+| `set_favorite` | `{ trackId: string, favorite: boolean }` | `SavedTrack` | 收藏/取消收藏 |
+| `rename_track` | `{ trackId: string, title: string \| null }` | `SavedTrack` | 只改显示名；null/空恢复原名 |
+| `list_playlists` | 无 | `Playlist[]` | 含 itemCount |
+| `create_playlist` | `{ name: string }` | `Playlist` | 名称 trim/长度校验 |
+| `rename_playlist` | `{ playlistId: string, name: string }` | `Playlist` | |
+| `delete_playlist` | `{ playlistId: string }` | `null` | 级联删除成员 |
+| `get_playlist` | `{ playlistId: string }` | `PlaylistDetail` | 缺失分段 `available=false` |
+| `add_to_playlist` | `{ playlistId: string, trackId: string }` | `PlaylistDetail` | 重复添加忽略 |
+| `remove_from_playlist` | `{ playlistId: string, trackId: string }` | `PlaylistDetail` | |
+| `move_playlist_item` | `{ playlistId: string, trackId: string, direction: "up" \| "down" }` | `PlaylistDetail` | 越界 no-op |
 | `get_auth_status` | 无 | `AuthStatus` | 不发起网络 |
-| `import_cookie` | `{ input: string }` | `AuthStatus` | 存储后可选 check |
+| `import_cookie` | `{ cookie: string }` | `AuthStatus` | 存储后可选 check |
 | `clear_cookie` | 无 | `AuthStatus` | 删除凭据 |
 | `check_auth` | 无 | `AuthCheck` | nav 只读检查 |
 
@@ -436,7 +534,8 @@ pub enum ErrorCode {
     SignatureFailed, RiskControl, RateLimited,
     StreamExpired, NoAudioTrack, ApiChanged,
     NetworkError, ProxyError, StorageError, CredentialStoreError,
-    PlaybackError, RangeNotSatisfiable, PlatformError, InternalError,
+    PlaybackError, RangeNotSatisfiable, PlatformError, InvalidInput,
+    PlaylistNotFound, InternalError,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -491,7 +590,8 @@ export type ErrorCode =
   | "SIGNATURE_FAILED" | "RISK_CONTROL" | "RATE_LIMITED"
   | "STREAM_EXPIRED" | "NO_AUDIO_TRACK" | "API_CHANGED"
   | "NETWORK_ERROR" | "PROXY_ERROR" | "STORAGE_ERROR" | "CREDENTIAL_STORE_ERROR"
-  | "PLAYBACK_ERROR" | "RANGE_NOT_SATISFIABLE" | "PLATFORM_ERROR" | "INTERNAL_ERROR";
+  | "PLAYBACK_ERROR" | "RANGE_NOT_SATISFIABLE" | "PLATFORM_ERROR"
+  | "INVALID_INPUT" | "PLAYLIST_NOT_FOUND" | "INTERNAL_ERROR";
 
 export interface AppError { code: ErrorCode; message: string; retryable: boolean; retryAfterMs?: number; traceId: string; }
 

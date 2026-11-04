@@ -85,7 +85,7 @@ sequenceDiagram
         S-->>A: STORAGE_ERROR（回滚）
         A-->>U: 错误；保留旧库
       else 成功
-        A-->>U: ParseResult（video/tracks/warnings）
+        A-->>U: ResolvedVideo（video/tracks/warnings）
       end
     end
   end
@@ -124,7 +124,7 @@ sequenceDiagram
       D-->>A: NO_AUDIO_TRACK
       A-->>U: 中文错误
     else 有音频
-      D-->>A: AudioStreamDescriptor（https/headers/mime）
+      D-->>A: AudioStreamDescriptor（https/headers/mime/fallback）
       A->>A: 校验 headers 无 Cookie/Authorization
       A->>P: register(upstream)
       P-->>A: token + 127.0.0.1 URL

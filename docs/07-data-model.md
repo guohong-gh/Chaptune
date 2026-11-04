@@ -26,14 +26,18 @@
 
 ```text
 videos 1 ──── N tracks
+videos 1 ──── N saved_tracks（快照，不随 tracks 删除）
+playlists 1 ──── N playlist_items N ──── 1 saved_tracks
 settings（独立 key/value）
 ```
 
 - 一个视频（source + source_video_id）唯一。
-- 一个视频的曲目在每次成功解析后整体替换；不保留孤儿。
+- 一个视频的曲目在每次成功解析后整体替换；`saved_tracks` 是收藏/重命名/歌单使用的元数据快照，不随 `tracks` 删除而消失。
+- `saved_tracks.available` 不是列，而是查询时用 `EXISTS (SELECT 1 FROM tracks ...)` 计算；缺失分段仍显示，只标记不可用。
 - 设置是全局单用户；MVP 无多用户/多配置。
 - 不建 pages 表：分P信息已编码在 tracks 的 `page_no`/`cid`/`title`/`start_ms`/`end_ms` 中；库视图不需要额外分P元数据。
 - 不存播放进度（本期不做跨重启进度恢复）。
+- 收藏/歌单/显示名只存元数据，不存音频/视频/流 URL/Cookie。
 
 ## 3. Schema v1（DDL 基线）
 
@@ -96,9 +100,66 @@ PRAGMA user_version = 1;
 
 - `unixepoch('subsec')` 需要 SQLite 3.42+；`rusqlite` bundled 版本在 S5 锁定并测试；若不支持，迁移用 Rust 生成时间戳参数。
 - `CHECK` 约束是最后防线；应用层仍必须校验。
-- 不设 `ON UPDATE CASCADE`；视频 ID 不变。
+- 视频 ID 不变；v1 的 `tracks.id` 也不作为可更新键。v2 的 `saved_tracks.track_id` 在重解析调和时允许更新，`playlist_items` 使用 `ON UPDATE CASCADE` 跟随。
 - `tracks.source_video_id` 冗余存储 bvid，便于 `resolveAudioStream(track)` 不依赖 join；不存完整 URL。
 - `strategy` 与 `TrackStrategy` 的 `snake_case` 序列化一致。
+
+### 3.1 Schema v2（CR-04 收藏/歌单/重命名）
+
+v1 → v2 迁移在事务中创建以下表，并保持既有 videos/tracks/settings 不变：
+
+```sql
+CREATE TABLE IF NOT EXISTS saved_tracks (
+    track_id          TEXT    PRIMARY KEY NOT NULL,
+    video_id          TEXT    NOT NULL,
+    source_video_id   TEXT    NOT NULL,
+    video_title       TEXT    NOT NULL,
+    page_no           INTEGER NOT NULL CHECK (page_no >= 1),
+    cid               INTEGER NOT NULL,
+    title             TEXT    NOT NULL,
+    custom_title      TEXT,
+    start_ms          INTEGER NOT NULL CHECK (start_ms >= 0),
+    end_ms            INTEGER NOT NULL CHECK (end_ms > start_ms),
+    order_index       INTEGER NOT NULL CHECK (order_index >= 0),
+    strategy          TEXT    NOT NULL CHECK (strategy IN ('chapter', 'page', 'single')),
+    favorited_at_ms   INTEGER,
+    created_at_ms     INTEGER NOT NULL,
+    updated_at_ms     INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_saved_tracks_favorite
+    ON saved_tracks (favorited_at_ms DESC);
+
+CREATE TABLE IF NOT EXISTS playlists (
+    id               TEXT    PRIMARY KEY NOT NULL,
+    name             TEXT    NOT NULL,
+    created_at_ms    INTEGER NOT NULL,
+    updated_at_ms    INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS playlist_items (
+    playlist_id      TEXT    NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+    track_id         TEXT    NOT NULL REFERENCES saved_tracks(track_id)
+                             ON UPDATE CASCADE ON DELETE CASCADE,
+    position         INTEGER NOT NULL CHECK (position >= 0),
+    added_at_ms      INTEGER NOT NULL,
+    PRIMARY KEY (playlist_id, track_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_playlist_items_order
+    ON playlist_items (playlist_id, position, added_at_ms);
+
+PRAGMA user_version = 2;
+```
+
+说明：
+
+- `saved_tracks` 与 `tracks` 没有外键：重解析删除旧 `tracks` 时，收藏/歌单快照必须保留；`available` 由查询时 `EXISTS` 计算。
+- `saved_tracks.title` 是原始标题快照；`custom_title` 是显示名。`get_video`/`get_track` 通过 `LEFT JOIN saved_tracks` 返回 `custom_title`。
+- 重解析调和匹配键为 `source_video_id + cid + start_ms + strategy`；命中时更新 `track_id`，`playlist_items` 的 `ON UPDATE CASCADE` 跟随。
+- 匹配不到时保留旧 `saved_tracks`/`playlist_items`，UI 显示“不可用”，不静默删除。
+- 歌单成员以 `(playlist_id, track_id)` 为主键，重复添加由 `INSERT ... ON CONFLICT DO NOTHING` 忽略。
+- 删除歌单级联删除成员；删除成员后 `position` 允许空洞，读取按 `position, added_at_ms` 排序。
 
 ## 4. ID 规则
 
@@ -139,7 +200,7 @@ track_id = UUIDv5(
 
 ## 5. 迁移策略
 
-- 使用 `PRAGMA user_version` 管理版本；v0 → v1 创建表/索引/默认设置。
+- 使用 `PRAGMA user_version` 管理版本；v0 → v1 创建表/索引/默认设置；v1 → v2 创建 `saved_tracks`/`playlists`/`playlist_items`，不重写既有 videos/tracks/settings。
 - 迁移在启动时、单连接内执行；每个迁移包在事务中（SQLite 部分 DDL 可事务）。
 - 迁移失败：回滚、保留原 DB、返回 `STORAGE_ERROR`；不自动删除/重建。
 - 迁移前可选做 SQLite backup（S5 决定；若做，备份文件不含音频，仅是元数据）。
@@ -162,6 +223,8 @@ BEGIN IMMEDIATE;
   -- 读取/确认 video.id（由确定性 UUID 生成，冲突时校验一致）
   DELETE FROM tracks WHERE video_id = ?;
   INSERT INTO tracks (...) VALUES (...);  -- 按 order_index
+  -- 调和 saved_tracks：source_video_id + cid + start_ms + strategy
+  -- 命中则更新 track_id（playlist_items ON UPDATE CASCADE）；未命中保留并显示不可用
 COMMIT;
 ```
 
@@ -189,8 +252,10 @@ GROUP BY v.id
 ORDER BY v.fetched_at_ms DESC, v.id ASC;
 ```
 
-- `get_video`：先查 videos，再按 `order_index` 查 tracks；无视频返回 `None`。
-- `get_track`：按主键查；用于播放前校验。
+- `get_video`：先查 videos，再按 `order_index` 查 tracks，并 `LEFT JOIN saved_tracks` 取 `custom_title`；无视频返回 `None`。
+- `get_track`：按主键查 tracks，并 `LEFT JOIN saved_tracks` 取 `custom_title`；用于播放前校验。
+- `list_favorites`：查 `saved_tracks WHERE favorited_at_ms IS NOT NULL`，用 `EXISTS` 计算 `available`，按收藏时间倒序。
+- `get_playlist`：查 playlist + `playlist_items`，成员按 `position, added_at_ms` 排序，并计算每个成员的 `available`。
 - 离线启动只执行读查询，不发网络。
 
 ## 7. 完整性、损坏与恢复

@@ -1,8 +1,8 @@
 # Chaptune（聆章）— S1 需求追踪矩阵（初版）
 
-- 文档版本：v0.5（S1 基线 + S3 设计落点 + S4 任务 + S5 结果 + S6 进展）
-- 日期：2026-10-22（基线）；2026-10-24（门禁/S3/S4/S5 回填）；2026-10-26（S6 本机证据回填）；2026-10-27（MSI/Range 与本机证据回填）
-- 状态：**S1 已冻结；S3 设计落点、S4 任务、S5 自测结果与 S6 本机进展已回填；S6 独立验收未完成；`CR-02` 仍开放**（AI 自检；PO 于 2026-10-24 授权继续开发第一版）
+- 文档版本：v0.6（S1 基线 + S3 设计落点 + S4 任务 + S5 结果 + S6 进展 + CR-04）
+- 日期：2026-10-22（基线）；2026-10-24（门禁/S3/S4/S5 回填）；2026-10-26（S6 本机证据回填）；2026-10-27（MSI/Range、真实账号与 CR-04 基础版回填）
+- 状态：**S1 已冻结；S3 设计落点、S4 任务、S5 自测结果与 S6 本机进展已回填；CR-04 基础版功能实现与自动化自测完成，人工 B-13～B-15 未执行；S6 独立验收未完成；`CR-02` 仍开放**（AI 自检；PO 于 2026-10-24 授权继续开发第一版；用户于 2026-10-27 批准 CR-04）
 - 用途：把 FR/NFR 映射到可执行验收标准（AC）；S3/S4/S5/S6 在本文件追加设计落点、任务编号、测试用例与执行结果。
 - 说明：本文件不包含架构设计或代码。验收方法中的真实视频/账号信息在 S2 选定并脱敏记录。
 
@@ -248,6 +248,58 @@
 - **工具/层级**：`cargo tree`/模块检查 + 静态搜索 + 评审。
 - **执行阶段**：S3、S6。
 
+### AC-21 本地收藏与重解析保留
+
+- **关联**：FR-19、NFR-15、NFR-16。
+- **步骤**：
+  1. 解析一个公开视频，收藏至少两个分段，刷新/重启应用，确认收藏页仍显示这些分段与元数据。
+  2. 取消收藏其中一个，确认收藏页移除；重新收藏后再次重启，确认恢复。
+  3. 对同一 `sourceVideoId` 再次解析；若分段 ID 因章节边界变化，确认按 `cid + start_ms + strategy` 能匹配的收藏仍存在。
+  4. 用存储集成测试模拟重解析后某个收藏分段已不存在；断言收藏记录仍在、`available=false`，界面显示“不可用”，而不是删除记录。
+  5. 执行不落盘/敏感串扫描，确认收藏操作没有生成音频/视频文件、没有写媒体缓存、没有记录 Cookie/完整流 URL。
+- **通过条件**：收藏/取消收藏持久化；重启与可匹配重解析后保留；缺失分段显示“不可用”；无媒体文件；无敏感串。
+- **工具/层级**：Rust storage/service 集成 + 前端组件 + S6 人工 B-13 + 文件/日志扫描。
+- **执行阶段**：S5/S6。
+
+### AC-22 本地歌单 CRUD、排序与播放全部
+
+- **关联**：FR-20、FR-22、NFR-15、NFR-16。
+- **步骤**：
+  1. 创建歌单，输入名称；重命名；删除一个空歌单；空名称/纯空白名称必须被拒绝并显示中文提示。
+  2. 从视频曲目、收藏页向歌单添加分段；重复添加同一分段，确认只保留一条。
+  3. 对歌单执行上移/下移，重新打开确认顺序持久化；移除分段后确认列表更新。
+  4. 点击“播放全部”，确认从第一个可播放分段开始；自动下一首沿当前歌单队列前进，不跳到未显示的曲目。
+  5. 对同一视频重解析；可匹配成员保留，缺失成员显示“不可用”；不发起 Bilibili 收藏夹同步或额外 API 请求。
+  6. 扫描数据库/应用数据目录，确认只有元数据，没有音频/视频/流 URL。
+- **通过条件**：CRUD/排序/播放全部/自动下一首正确；重复添加被忽略；空名称/无效 ID 有提示且不破坏数据；重解析保留；无媒体文件。
+- **工具/层级**：Rust storage/service + Tauri 命令 + 前端组件/App + S6 人工 B-14 + 扫描。
+- **执行阶段**：S5/S6。
+
+### AC-23 分段显示名重命名
+
+- **关联**：FR-21、NFR-15。
+- **步骤**：
+  1. 在视频曲目、收藏页或歌单页打开重命名对话框，输入新名称并保存。
+  2. 确认曲目列表与播放条显示新名称；同时可见原始标题提示（或可追溯字段）。
+  3. 重启并重新解析，确认显示名与原始标题都保留；重解析可匹配时显示名不被覆盖。
+  4. 清空名称并保存，确认恢复原始标题；输入纯空白/超长名称，确认被拒绝或截断并有提示。
+  5. 断言重命名不改变 `startMs`/`endMs`/`orderIndex`/`sourceVideoId`，不触发音频请求。
+- **通过条件**：显示名持久化；原始标题可追溯；空名称恢复原名；边界输入有提示；播放边界不变；无额外网络/媒体请求。
+- **工具/层级**：Rust storage/service + 前端组件 + S6 人工 B-15。
+- **执行阶段**：S5/S6。
+
+### AC-24 当前活动队列的自动下一首
+
+- **关联**：FR-22、FR-10、FR-06、NFR-14、NFR-16。
+- **步骤**：
+  1. 分别从视频曲目列表、收藏页、歌单页开始播放，记录当前可见的可播放队列。
+  2. 让当前分段到达 `endMs`（或 mock 音频触发 `timeupdate`/`ended`），确认自动下一首正好是当前队列的下一条。
+  3. 在队列中移除/标记不可用后重复；确认自动下一首不会跳到不可见或不可播放的曲目，末曲停止。
+  4. 捕获网络/代理请求，确认自动下一首前没有预取下一首音频；只有当前曲目请求媒体。
+- **通过条件**：三种入口的自动下一首均沿当前活动队列；末曲停止；不预取；不请求未显示曲目。
+- **工具/层级**：前端状态机/App 测试 + mock E2E + S6 人工 B-14。
+- **执行阶段**：S5/S6。
+
 ## 2. 正向矩阵：需求 → 验收标准
 
 ### 2.1 功能需求
@@ -272,6 +324,10 @@
 | FR-16 | Must | AC-15, AC-02, AC-05 | 文件扫描 + E2E |
 | FR-17 | Must | AC-16, AC-19 | mock 计数 + 网络捕获 |
 | FR-18 | Must | AC-14, AC-08 | 文档走查 + 矩阵审计 |
+| FR-19 | Must | AC-21, AC-24 | storage/service 集成 + 前端 + 文件扫描 |
+| FR-20 | Must | AC-22, AC-24 | storage/service 集成 + 前端 + 文件扫描 |
+| FR-21 | Must | AC-23 | storage/service 集成 + 前端 |
+| FR-22 | Must | AC-24 | 前端状态机 + mock E2E |
 
 ### 2.2 非功能需求
 
@@ -322,15 +378,19 @@
 | AC-18 | FR-02, FR-13, NFR-06 | 单元测试 | S5 |
 | AC-19 | FR-17, NFR-07, NFR-14 | 网络捕获 | S6 |
 | AC-20 | FR-15, NFR-10, NFR-19 | 静态检查 | S3/S6 |
+| AC-21 | FR-19, NFR-15, NFR-16 | storage/service + 前端 + 扫描 | S5/S6 |
+| AC-22 | FR-20, FR-22, NFR-15, NFR-16 | storage/service + 前端 + 扫描 | S5/S6 |
+| AC-23 | FR-21, NFR-15 | storage/service + 前端 | S5/S6 |
+| AC-24 | FR-22, FR-10, FR-06, NFR-14, NFR-16 | 前端状态机 + mock E2E | S5/S6 |
 
 ## 4. 覆盖率与孤儿检查（S1 初版）
 
 | 检查项 | 结果 |
 |---|---|
-| Must FR 总数 / 有 AC 的数量 | 18 / 18（100%） |
+| Must FR 总数 / 有 AC 的数量 | 22 / 22（100%；含 CR-04 的 FR-19～FR-22） |
 | Must NFR 总数 / 有 AC 的数量 | 16 / 16（100%） |
 | Should NFR 总数 / 有 AC 的数量 | 4 / 4（100%） |
-| AC 总数 / 有需求映射的数量 | 20 / 20（100%） |
+| AC 总数 / 有需求映射的数量 | 24 / 24（100%；含 CR-04 的 AC-21～AC-24） |
 | 孤儿需求（无 AC） | 0 |
 | 孤儿验收标准（无需求） | 0 |
 
@@ -347,13 +407,13 @@
 
 | 门禁项 | 结果 |
 |---|---|
-| 每条 Must 需求都有可测试的验收方法 | 通过（18 FR + 16 NFR 全部映射） |
+| 每条 Must 需求都有可测试的验收方法 | 通过（22 FR + 16 Must NFR 全部映射） |
 | 追踪矩阵无孤儿需求 | 通过（0） |
 | 追踪矩阵无孤儿验收标准 | 通过（0） |
 | 四个指定异常场景均有 AC | 通过（AC-04/AC-10） |
-| 验收方法包含自动化与真机/手动两层 | 通过（AC 表逐条注明） |
+| 验收方法包含自动化与真机/手动两层 | 通过（AC 表逐条注明；CR-04 的 AC-21～AC-24 均含自动化和人工/扫描层） |
 
-**S1 追踪矩阵结论：初版门禁通过；S2 探针结果已回写，剩余条件由 CR-02 转入 S5/S6；S3 设计落点见 §7。**
+**S1 追踪矩阵结论：初版门禁通过；S2 探针结果已回写，剩余条件由 CR-02 转入 S5/S6；CR-04 于 2026-10-27 追加 FR-19～FR-22/AC-21～AC-24；S3 设计落点见 §7。**
 
 ## 7. S3 设计落点
 
@@ -383,6 +443,10 @@
 | FR-16 | A §1.2；N §3；Q §10 | 无下载入口；代理 no-store；缓存清理/扫描 |
 | FR-17 | I §3.1；N §5；Q §2/§3 | API 并发 2；一次动作一次解析；不预取；重试 1 次 |
 | FR-18 | N §8；A §8；S7 README/贡献文档 | CI/构建/文档；S7 落地 |
+| FR-19 | D §3.1/§6.3；I §5/§7.2；UI §5.6 | `saved_tracks` 快照；收藏/取消收藏；重解析按 `cid+start_ms+strategy` 调和；缺失 `available=false` |
+| FR-20 | D §3.1/§6.3；I §5/§7.2；UI §5.6 | `playlists`/`playlist_items`；CRUD/排序/成员；重复忽略；缺失保留 |
+| FR-21 | D §3.1；I §2/§5；UI §5.7 | `Track.custom_title`；`displayTitle = customTitle ?? title`；空名恢复原名 |
+| FR-22 | I §9.2；UI §5.8；Q §4 | 活动队列快照；自动下一首只沿当前可见可播放队列 |
 
 ### 7.2 非功能需求
 
@@ -446,6 +510,10 @@
 | FR-16 | T-14, T-24 | T-32, T-38 |
 | FR-17 | T-08, T-17 | T-31, T-36 |
 | FR-18 | T-25 | T-39 |
+| FR-19 | T-40, T-41, T-42 | T-44, T-45 |
+| FR-20 | T-40, T-41, T-42 | T-44, T-45 |
+| FR-21 | T-40, T-41, T-42 | T-44, T-45 |
+| FR-22 | T-42 | T-45 |
 
 ### 8.2 非功能需求
 
@@ -461,12 +529,12 @@
 | NFR-08 | T-01, T-29 | T-36, T-39 |
 | NFR-09 | T-19, T-20 | T-35 |
 | NFR-10 | T-01, T-08, T-13 | T-30, T-31, T-32, T-33 |
-| NFR-11 | T-30–T-39 | T-30–T-39 |
+| NFR-11 | T-30–T-45 | T-30–T-45 |
 | NFR-12 | T-02 | T-34 |
 | NFR-13 | T-25 | T-39 |
-| NFR-14 | T-08, T-17 | T-31, T-36 |
-| NFR-15 | T-04, T-16 | T-33 |
-| NFR-16 | T-14, T-24 | T-38 |
+| NFR-14 | T-08, T-17, T-45 | T-31, T-36, T-45 |
+| NFR-15 | T-04, T-16, T-40 | T-33, T-44 |
+| NFR-16 | T-14, T-24, T-40 | T-38, T-44 |
 | NFR-17 | T-04, T-16 | T-33, T-36 |
 | NFR-18 | T-25 | T-39 |
 | NFR-19 | T-01, T-15 | T-30, T-34 |
@@ -476,9 +544,9 @@
 
 | 检查 | 结果 |
 |---|---|
-| 18 条 FR 全部有实现+测试任务 | 通过 |
+| 22 条 FR 全部有实现+测试任务 | 通过（含 CR-04 的 FR-19～FR-22/T-40～T-45） |
 | 20 条 NFR 全部有实现+测试任务 | 通过 |
-| 任务依赖无环 | 通过（T-01→…→T-39；测试只依赖实现） |
+| 任务依赖无环 | 通过（T-01→…→T-45；测试只依赖实现） |
 | 任务有 DoD/里程碑 | 通过（`docs/12-s4-detailed-design.md` §4） |
 | 测试计划覆盖 AC/CR-02 | 通过（`docs/13-test-plan.md` §4/§7） |
 | 无孤儿/空链 | 通过（S5 执行时回填结果） |
@@ -501,22 +569,28 @@
 | T-26 | 完成 | 原生 tauri-driver 真实网络 E2E 连续 6 次通过；mock 全链路 3/3 通过（debug-only、无真实网络/Cookie/媒体文件） |
 | T-27 | 完成 | 2026-10-26 新 25 次 release 样本：启动 p95 1026ms、首帧 p95 803ms、seek p95 538ms、代理 Range 总往返 p95 233ms、代理纯开销约 0.66ms；seek 0/25 >2s；`docs/evidence/s6-performance/summary.json` |
 | T-28 | 部分 | 10 分钟 soak、退出缓存/媒体/日志扫描通过；跨域 Cookie 代理哨兵检查通过（API 携带、媒体上游不携带），真实账号完整 Cookie/重定向仍待 S6 |
-| T-29 | 完成（本机冒烟）/待 S6（干净 VM） | 2026-10-26 重建 NSIS 与 zh-CN MSI；NSIS 静默安装/启动/关闭/卸载通过，退出后 4 个 WebView2 缓存目录为 0；`docs/evidence/s6-installer/nsis-smoke.json`；未签名；干净 VM 安装/卸载待 S6 |
+| T-29 | 部分（旧包本机冒烟；CR-04 候选待冒烟）/待 S6（干净 VM） | 2026-10-27 CR-04 后重建候选 NSIS 与 zh-CN MSI，候选未重新安装冒烟；2026-10-26 旧包 NSIS 静默安装/启动/关闭/卸载通过，退出后 4 个 WebView2 缓存目录为 0；`docs/evidence/s6-installer/nsis-smoke.json`；未签名；干净 VM 安装/卸载待 S6 |
+| T-40 core/storage schema v2 | 完成 | `Track.custom_title`、`SavedTrack`/`Playlist`/`PlaylistItem`/`PlaylistDetail`；SQLite v1→v2 迁移、收藏/重命名/歌单 CRUD/排序、重解析调和、缺失 `available=false`；storage 11 测试通过 |
+| T-41 AppService/Tauri 命令 | 完成 | 11 个收藏/歌单/重命名命令接线；服务编排与 `store_task`；`cargo test -p chaptune-app -p chaptune-storage` 通过；mock 命令注册通过 |
+| T-42 前端库/收藏/歌单/重命名 UI | 完成 | 侧栏、收藏页、歌单索引/详情、重命名/加入歌单对话框、曲目行操作、活动队列；`npm run build` 通过 |
+| T-43 文档/追踪/Excel 回写 | 完成（人工 B-13～B-15 待执行） | CR-04、SRS FR-19～FR-22、AC-21～AC-24、TC-31～TC-34、Excel 人工用例；未把 AI 自动化测试冒充人工验收 |
 
 ### 9.2 测试任务结果
 
 | 任务组 | 结果 | 证据 |
 |---|---|---|
-| T-30–T-35 | 完成 | Rust 71 测试、前端 24 测试；覆盖 core/adapter/proxy/storage/auth/UI；新增 412、CDN 备份回退与本地代理开销断言 |
-| T-36 | 完成 | 原生真实网络 E2E 6 次连续通过；mock E2E 3/3 通过；`docs/evidence/s6-mock-e2e/summary.json` |
+| T-30–T-35 | 完成 | Rust 78 测试、前端 41 测试；覆盖 core/adapter/proxy/storage/auth/UI；新增 412、CDN 备份回退、本地代理开销与 CR-04 收藏/歌单/重命名边界/队列/首段上一段/下一首播放前不预取断言 |
+| T-36 | 部分（CR-04 前 3/3；本轮未复跑） | 原生真实网络 E2E 6 次连续通过；mock E2E 3/3 通过（CR-04 前证据，`docs/evidence/s6-mock-e2e/summary.json`）；CR-04 后因缺 `msedgedriver` 未复跑 |
 | T-37 | 部分 | 公开视频解析/播放/seek 通过；跨域 Cookie 代理哨兵通过；真实账号登录/解析/播放/自动下一段通过，媒体上游无 Cookie；SESSDATA 过期/撤销用户本机确认（条件通过）；私密/付费/地区（无样本/未测）、完整 Cookie/重定向待 S6 |
 | T-38 | 完成（本机） | 10 分钟 soak 后退出：WebView2 四个媒体缓存目录缺失、TEMP 无媒体、日志无敏感串；干净 VM 待 S6 |
-| T-39 | 部分（性能/覆盖率已过；CI/VM 待办） | workspace 85.54%、核心 crate 均 ≥80%、前端 81.38%；release 构建、干净构建 128.7s、本机安装、Rust Windows target OSV 审计 0 漏洞；seek p95 538ms 已过；CI 实跑、干净 VM 待 S6/S7 |
+| T-39 | 部分（性能/覆盖率已过；CI/VM 待办） | workspace 行覆盖率 83.07%、核心 crate 均 ≥80%、前端 80.81%；release 构建、干净构建 128.7s、本机安装、Rust Windows target OSV 审计 0 漏洞；seek p95 538ms 已过；CI 实跑、干净 VM 待 S6/S7 |
+| T-44 storage/service 自动化 | 完成 | schema v1→v2、重解析保留/缺失不可用、歌单 CRUD/排序/重复忽略、服务编排；`cargo test --workspace` 78 测试通过 |
+| T-45 前端/mock 自动化 | 部分（前端完成；mock 未复跑；人工待执行） | 前端 41 测试通过；收藏/重命名边界/歌单/加入歌单/收藏与歌单队列自动下一首/首段上一段回到开头/下一首播放前不预取/不可用收藏操作测试；mock 全链路本轮未复跑（缺 msedgedriver）；人工 B-13～B-15 未执行 |
 
 ### 9.3 覆盖率与构建证据
 
-- `cargo llvm-cov --workspace --summary-only`：workspace 行 85.54%；core 97.86%、adapters 93.42%、stream-proxy 87.25%、storage 92.45%、auth-vault 85.00%。
-- `npm run coverage`：前端行 81.38%（24 tests）。
+- `cargo llvm-cov --workspace --summary-only`：workspace 行 83.07%；core 93.42%、adapters 93.51%、stream-proxy 87.48%、storage 90.28%、app 84.18%、auth-vault 85.00%；`src-tauri` 命令/主入口未纳入单元覆盖，按既有口径单列。`--summary-only --json` 以 `*>` 捕获时退出码 0；此前 PowerShell 的 `2>&1` 把 cargo 的 stderr 当成 NativeCommandError，退出码 1 不是测试失败。
+- `npm run coverage`：前端行 80.81%（41 tests，App.tsx 66.33%）。
 - `npm run tauri build -- --no-bundle`：release 可执行文件构建通过。
 - `npm run tauri build -- --bundles nsis`：`target/release/bundle/nsis/聆章_0.1.0_x64-setup.exe`。
 - `npm run tauri build -- --bundles msi`：`target/release/bundle/msi/聆章_0.1.0_x64_zh-CN.msi`。
@@ -525,21 +599,23 @@
 
 | 检查 | 结果 |
 |---|---|
-| FR-01–FR-18 仍有实现任务和测试任务 | 通过（§8.1 未变） |
-| NFR-01–NFR-20 仍有实现任务和测试任务 | 通过（§8.2 未变） |
+| FR-01–FR-22 仍有实现任务和测试任务 | 通过（§8.1，含 CR-04 的 T-40～T-45） |
+| NFR-01–NFR-20 仍有实现任务和测试任务 | 通过（§8.2，NFR-11/14/15/16 已纳入 T-40～T-45） |
 | S5 结果有报告/证据落点 | 通过（本文件 §9、`docs/15`） |
-| 无孤儿任务/空链 | 通过；T-28/T-37/T-39 仍有 S6/S7 待办，T-26/T-27/T-36/T-38 已完成本机部分，不是需求孤儿 |
+| 无孤儿任务/空链 | 通过；T-28/T-29/T-37/T-39 仍有 S6/S7 待办，T-26/T-27/T-38/T-44 已完成本机自动化部分；T-36 为 CR-04 前通过、T-45 前端完成但 mock 未复跑，均不是需求孤儿 |
 | CR-02 条件有测试用例和阻止发布标记 | 通过（`docs/13-test-plan.md` §7、`docs/change-requests.md`） |
+| CR-04 功能有测试用例和人工门禁 | 通过（TC-31～TC-34、B-13～B-15；人工未执行，仍阻止发布） |
 
 ### 9.5 发布状态
 
-`CR-02` 仍未关闭。`0.1.0` 不得发布、打 tag 或对外分发安装包；S6 必须独立执行 `docs/13-test-plan.md` 的 TC-23–TC-30，并回填真实证据。
+`CR-02` 与 CR-04 的人工门禁仍未关闭。`0.1.0` 不得发布、打 tag 或对外分发安装包；S6 必须独立执行 `docs/13-test-plan.md` 的 TC-23–TC-34，并回填真实证据。
 
 ## 10. S6 验收进展（2026-10-26 至 2026-10-27）
 
-- 结论：**S6 未通过，`CR-02` 仍开放，`0.1.0` 不可发布**。
-- 本机新增证据：10 分钟 soak + 退出扫描、25 次优化后性能采样、Range 矩阵 9/9、Rust/前端覆盖率复跑、npm/Rust 依赖审计、干净构建计时、无安装诊断模式与跨域 Cookie 代理哨兵检查、mock 全链路 3 次、NSIS/MSI 安装冒烟；真实账号登录/解析/播放/自动下一段诊断已补证（`docs/evidence/s6-real-account/diagnostics-summary.json`），SESSDATA 过期/撤销已由用户本机确认（`docs/evidence/s6-real-account/sessdata-revocation.json`）。
-- 详细数据：`docs/15-s5-implementation-report.md` §4.4。
+- 结论：**S6 未通过，`CR-02` 仍开放，CR-04 人工 B-13～B-15 未执行，`0.1.0` 不可发布**。
+- 本机新增证据：10 分钟 soak + 退出扫描、25 次优化后性能采样、Range 矩阵 9/9、Rust/前端覆盖率复跑、npm/Rust 依赖审计、干净构建计时、无安装诊断模式与跨域 Cookie 代理哨兵检查、CR-04 前 mock 全链路 3 次、2026-10-26 旧包 NSIS/MSI 安装冒烟；真实账号登录/解析/播放/自动下一段诊断已补证（`docs/evidence/s6-real-account/diagnostics-summary.json`），SESSDATA 过期/撤销已由用户本机确认（条件通过；`docs/evidence/s6-real-account/sessdata-revocation.json`）。
+- CR-04 基础版收藏/歌单/重命名/队列：Rust/前端自动化测试通过；SQLite v1→v2 迁移、重解析保留、缺失不可用、歌单 CRUD/排序、重命名与队列均有测试；人工 B-13～B-15 尚未执行，不能把自动化结果当人工验收。
+- 详细数据：`docs/15-s5-implementation-report.md` §4.4、§4.5。
 - S6 人工台账（Excel）只列人工用例；自动化测试由 AI 直接执行，结果见 `docs/15` 与 `docs/evidence/`。
 
 ### 10.1 TC 执行状态
@@ -548,9 +624,13 @@
 |---|---|---|
 | TC-16 性能 | 通过（本机） | 25 次优化后 release 样本：启动 p95 1026ms、首帧 p95 803ms、seek p95 538ms、代理纯开销约 0.66ms；seek 0/25 >2s；Range 矩阵 9/9，本地 p95 1.1544ms，真实 CDN 25/25 206；仍需干净参考机/VM 复测 |
 | TC-27 soak | 通过（本机） | 41 ticks、17 seeks、7 switches；2 次结尾 `ended`/2 次结束恢复为预期；0 WARN/ERROR/panic/upstream_failed；扫描 `ok=true` |
-| TC-28 覆盖率 | 通过 | Rust 71 测试/workspace 85.54%；core 97.86%、adapters 93.42%、proxy 87.25%、storage 92.45%；前端 24 测试/81.38% |
-| TC-29 E2E/安装 | 部分 | 原生真实网络 E2E 连续 6 次、性能路径 25 次成功、mock 全链路 3 次；最新 NSIS 安装/启动/关闭/卸载冒烟通过且退出缓存为 0（`docs/evidence/s6-installer/nsis-smoke.json`）；MSI per-user 静默安装/启动/关闭/卸载冒烟通过且退出缓存为 0（`docs/evidence/s6-installer/msi-smoke.json`，per-machine 需管理员）；干净 Windows 10/11 VM 安装/卸载待 S6 |
+| TC-28 覆盖率 | 通过 | Rust 78 测试/workspace 行 83.07%；core 93.42%、adapters 93.51%、proxy 87.48%、storage 90.28%、app 84.18%；前端 41 测试/80.81%（App.tsx 66.33%） |
+| TC-29 E2E/安装 | 部分 | 原生真实网络 E2E 连续 6 次、性能路径 25 次成功、CR-04 前 mock 全链路 3 次；最新 NSIS 安装/启动/关闭/卸载冒烟通过且退出缓存为 0（`docs/evidence/s6-installer/nsis-smoke.json`）；MSI per-user 静默安装/启动/关闭/卸载冒烟通过且退出缓存为 0（`docs/evidence/s6-installer/msi-smoke.json`，per-machine 需管理员）；干净 Windows 10/11 VM 安装/卸载待 S6 |
 | TC-30 干净构建/审计 | 部分 | release/NSIS/MSI 本机构建与安装冒烟通过；干净构建 128.7s（≤30min）；Rust Windows target OSV 审计 0 漏洞；GitHub CI 实跑、干净 VM 待 S6/S7 |
+| TC-31 收藏/重解析 | 自动化通过；人工未执行 | storage/service 覆盖收藏/取消收藏、重启持久化、v1→v2、重解析调和、缺失 `available=false`；前端收藏页/队列测试；人工 B-13 待用户本机执行 |
+| TC-32 歌单 CRUD/排序/播放全部 | 自动化通过；人工未执行 | storage 覆盖创建/重命名/删除/添加/移除/排序/重复忽略/缺失保留；前端歌单页/加入歌单/播放全部测试；人工 B-14 待用户本机执行 |
+| TC-33 分段重命名 | 自动化通过；人工未执行 | storage/service 覆盖显示名持久化、原始标题保留、空名恢复；前端对话框/列表/播放条测试；人工 B-15 待用户本机执行 |
+| TC-34 活动队列/不落盘 | 自动化部分通过；人工未执行 | 前端队列测试与 mock E2E 覆盖自动下一首；新增功能只写 SQLite；最终文件/敏感串扫描待本轮复跑 |
 | TC-23 真实登录/权限 | 部分（真实登录/播放/SESSDATA 已补证） | 跨域 Cookie 代理哨兵通过（假 Cookie：API `cookie_present=true`、媒体上游 `upstream_cookie_present=false`；见 `docs/15` §4.4.4）；2026-10-27 真实账号诊断：首次 nav 在 Cookie 已存在时 `api_code=-101`/`is_login=false`，重新保存后 `api_code=0`/`is_login=true`；view/player/playurl 均 0；媒体上游 206 且无 Cookie；解析 6 章、播放/自动下一段通过；见 `docs/15` §4.4.7 与 `docs/evidence/s6-real-account/diagnostics-summary.json`；SESSDATA 过期/撤销已由用户本机确认（退出后校验不通过、重新登录后通过；无日志/截图，见 `sessdata-revocation.json`）；私密/付费/地区无样本/未测，完整 Cookie/重定向仍待用户本机执行；不得在聊天中提供 SESSDATA/Cookie |
 | TC-24 休眠/恢复 | 未执行 | 需真机休眠/恢复测试 |
 | TC-25 真实 403/410/412 | 未执行 | mock 已覆盖；真实过期流一次重试仍待真机 |
@@ -559,8 +639,9 @@
 ### 10.2 关闭顺序
 
 1. 用户在本机完成 TC-23/24/25/26，回填脱敏证据；跨域代理哨兵、真实账号登录/播放/自动下一段、SESSDATA 过期/撤销已完成；私密/付费/地区无样本/未测（需 CR 或样本），完整 Cookie/重定向仍需复核；不得在聊天中粘贴 Cookie/SESSDATA。
-2. 完成 TC-29 干净 Windows 10/11 VM 安装/卸载/启动（mock 3 次、NSIS/MSI 本机冒烟已完成）。
-3. 完成 TC-30 GitHub CI 实跑与干净 VM 安装/卸载/启动；干净构建与 Rust Windows target 审计已完成。
-4. 在干净参考机/VM 复测性能，确认 seek p95 与启动/首帧在参考环境仍达标。
-5. 全部 Must AC 与 `CR-02` 条件关闭后，才可评估 `0.1.0` 发布；当前禁止 tag/分发安装包。
+2. 用户在本机完成 CR-04 的 B-13～B-15（收藏/歌单/重命名与队列），回填脱敏截图/结果；AI 自动化测试只能作为证据，不能替代人工验收。
+3. 完成 TC-29 干净 Windows 10/11 VM 安装/卸载/启动（mock 3 次、NSIS/MSI 本机冒烟已完成）。
+4. 完成 TC-30 GitHub CI 实跑与干净 VM 安装/卸载/启动；干净构建与 Rust Windows target 审计已完成。
+5. 在干净参考机/VM 复测性能，确认 seek p95 与启动/首帧在参考环境仍达标。
+6. 全部 Must AC、`CR-02` 条件与 CR-04 人工门禁关闭后，才可评估 `0.1.0` 发布；当前禁止 tag/分发安装包。
 

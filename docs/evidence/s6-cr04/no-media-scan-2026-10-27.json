@@ -1,0 +1,63 @@
+﻿{
+    "since":  "2026-10-27T11:10:21.0000000",
+    "until":  null,
+    "excludedPaths":  [
+                          "C:\\Users\\34355\\AppData\\Local\\Temp\\pytest-of-34355"
+                      ],
+    "mediaFiles":  [
+                       {
+                           "FullName":  "C:\\Users\\34355\\AppData\\Local\\Temp\\mcvt-qmc-ref\\qmc.ts",
+                           "Length":  5794,
+                           "LastWriteTime":  "\/Date(1793070785736)\/"
+                       },
+                       {
+                           "FullName":  "C:\\Users\\34355\\AppData\\Local\\Temp\\mcvt-qmc-ref\\qmc_cipher.ts",
+                           "Length":  6482,
+                           "LastWriteTime":  "\/Date(1793070785738)\/"
+                       },
+                       {
+                           "FullName":  "C:\\Users\\34355\\AppData\\Local\\Temp\\mcvt-qmc-ref\\qmc_key.ts",
+                           "Length":  3447,
+                           "LastWriteTime":  "\/Date(1793070785739)\/"
+                       },
+                       {
+                           "FullName":  "C:\\Users\\34355\\AppData\\Local\\Temp\\mcvt-qmc-ref\\qm_meta.ts",
+                           "Length":  19,
+                           "LastWriteTime":  "\/Date(1793070785735)\/"
+                       },
+                       {
+                           "FullName":  "C:\\Users\\34355\\AppData\\Local\\Temp\\mcvt-qmc-ref\\tea.ts",
+                           "Length":  2529,
+                           "LastWriteTime":  "\/Date(1793070785740)\/"
+                       },
+                       {
+                           "FullName":  "C:\\Users\\34355\\AppData\\Local\\Temp\\mcvt-qmc-ref\\ref\\qmc_cipher.ts",
+                           "Length":  6482,
+                           "LastWriteTime":  "\/Date(1793071258640)\/"
+                       },
+                       {
+                           "FullName":  "C:\\Users\\34355\\AppData\\Local\\Temp\\mcvt-qmc-ref\\ref\\qmc_key.ts",
+                           "Length":  3444,
+                           "LastWriteTime":  "\/Date(1793071258676)\/"
+                       },
+                       {
+                           "FullName":  "C:\\Users\\34355\\AppData\\Local\\Temp\\mcvt-qmc-ref\\ref\\tea.ts",
+                           "Length":  2529,
+                           "LastWriteTime":  "\/Date(1793071258605)\/"
+                       }
+                   ],
+    "cacheDirs":  [
+                      "C:\\Users\\34355\\AppData\\Local\\com.chaptune.app\\EBWebView\\Default\\Cache",
+                      "C:\\Users\\34355\\AppData\\Local\\com.chaptune.app\\EBWebView\\Default\\Code Cache",
+                      "C:\\Users\\34355\\AppData\\Local\\com.chaptune.app\\EBWebView\\Default\\GPUCache",
+                      "C:\\Users\\34355\\AppData\\Local\\com.chaptune.app\\EBWebView\\Default\\Media Cache"
+                  ],
+    "existingCacheDirs":  [
+
+                          ],
+    "secretPatterns":  [
+
+                       ],
+    "logPath":  "C:\\Users\\34355\\AppData\\Roaming\\com.chaptune.app\\logs\\chaptune.log",
+    "ok":  false
+}
