@@ -9,31 +9,12 @@
 
 ## 验证
 
-CI（`.github/workflows/ci.yml`）会执行同等检查；本地至少执行以下命令并贴关键输出。
-
-前端（语句/行覆盖率 ≥60%，见 `vite.config.ts`）：
+本仓库不接入自动 CI，本地运行校验脚本并粘贴汇总输出（失败时附失败步骤的关键行）：
 
 ```powershell
-npm run lint
-npm test
-npm run coverage
-npm run build
+node scripts/local-check.mjs          # 全量
+node scripts/local-check.mjs quick    # 快速反馈
 ```
-
-Rust（workspace 行覆盖 ≥70%，关键 crate ≥80%）：
-
-```powershell
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-cargo llvm-cov --workspace --fail-under-lines 70
-cargo llvm-cov -p chaptune-core --fail-under-lines 80
-cargo llvm-cov -p chaptune-adapters --fail-under-lines 80
-cargo llvm-cov -p chaptune-stream-proxy --fail-under-lines 80
-cargo llvm-cov -p chaptune-storage --fail-under-lines 80
-```
-
-结果摘要：
 
 <!-- 粘贴失败/通过的关键行；完整日志不必提交 -->
 
