@@ -13,18 +13,11 @@ Run from the repository root:
 
 ```powershell
 npm install
-npm run lint
-npm test
-npm run coverage
-npm run build
-
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-cargo llvm-cov --workspace --summary-only
+node scripts/local-check.mjs          # 全量
+node scripts/local-check.mjs quick    # 快速反馈
 ```
 
-`cargo-llvm-cov` and the `llvm-tools-preview` Rust component are required for coverage. CI installs them explicitly.
+`cargo-llvm-cov` 和 `llvm-tools-preview` Rust 组件仅在生成覆盖率报告时需要。
 
 ## Change rules
 

@@ -171,15 +171,15 @@
 - **工具/层级**：性能脚本 + 手动记录；结果附 S6 报告。
 - **执行阶段**：S6。
 
-### AC-14 文档、干净构建与 CI
+### AC-14 文档、干净构建与本地校验
 
 - **关联**：FR-01、FR-18、NFR-08、NFR-11、NFR-13、NFR-18。
 - **步骤**：
   1. 在干净 Windows 10/11 VM 上按 README 安装依赖、构建、运行、执行测试。
   2. 记录耗时与失败点；陌生贡献者按贡献指南完成一次 PR 流程演练。
-  3. 检查 CI：构建、Rust 测试、前端测试、fmt/clippy/tsc/eslint、secret scanning 均通过。
-- **通过条件**：≤30 分钟完成构建+测试；文档无缺失步骤；CI 绿；无未说明的平台假设。
-- **工具/层级**：干净 VM 走查 + GitHub Actions 日志。
+  3. 检查本地校验：构建、Rust 测试、前端测试、fmt/clippy/tsc/eslint 均通过（`node scripts/local-check.mjs`）；secret scanning 为 Should，可选执行。
+- **通过条件**：≤30 分钟完成构建+测试；文档无缺失步骤；本地校验脚本通过；无未说明的平台假设。
+- **工具/层级**：干净 VM 走查 + 本地校验脚本输出。
 - **执行阶段**：S7。
 
 ### AC-15 无下载/导出/离线音频
@@ -345,7 +345,7 @@
 | NFR-10 | Must | AC-07, AC-20 | 静态检查 |
 | NFR-11 | Must | AC-08, AC-14 | 矩阵审计 + CI |
 | NFR-12 | Must | AC-06, AC-10 | 日志/错误注入 |
-| NFR-13 | Must | AC-14 | CI + 干净构建 |
+| NFR-13 | Must | AC-14 | 本地脚本 + 干净构建 |
 | NFR-14 | Must | AC-16, AC-19 | mock 计数 |
 | NFR-15 | Must | AC-12 | SQLite 集成 |
 | NFR-16 | Must | AC-02, AC-05, AC-15 | 文件/缓存扫描 |

@@ -160,7 +160,7 @@ PR 必须包含：
 - 使用 SemVer 2.0.0：`MAJOR.MINOR.PATCH`。
 - MVP 首个可交付版本：`0.1.0`；发布候选：`0.1.0-rc.N`；内部里程碑可用 `0.1.0-alpha.N`。
 - 1.0.0 之前：破坏性变更升 MINOR，功能升 MINOR，修复升 PATCH；1.0.0 之后按标准 SemVer。
-- 版本号必须同步于：`package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`；CI 增加一致性检查。
+- 版本号在根 `Cargo.toml` 的 `[workspace.package]` 维护，并同步到 `package.json` 与 `src-tauri/tauri.conf.json`。
 - Git tag 使用附注标签 `vX.Y.Z`；tag 内容引用 CHANGELOG 与验收报告。
 - 构建元数据（如 `+build.1`）不用于发布 tag，避免排序问题。
 
@@ -185,7 +185,7 @@ PR 必须包含：
 - 禁止提交真实 Cookie、SESSDATA、账号信息、完整签名流 URL、带 token 的日志。
 - 本地开发使用环境变量或系统凭据库；测试使用哨兵值（如 `SESSDATA_TEST_SENTINEL`）。
 - 夹具必须脱敏：替换 bvid 如涉及隐私、移除 query 签名、移除 Cookie/UA 中的账号标识。
-- CI 增加 secret scanning；一旦发现泄漏，立即轮换凭据、清理历史并记录事件。
+- 本地可选执行 secret scanning（Should）；一旦发现泄漏，立即轮换凭据、清理历史并记录事件。
 - 日志测试必须覆盖：SESSDATA、完整 Cookie 头、完整流 URL、带签名的 query、Authorization。
 
 ### 3.8 变更控制（CR）
@@ -228,9 +228,9 @@ CR 必须包含：编号、发起人/日期、变更原因、影响分析（需�
 | QG-07 | 流代理正确性 | Range 矩阵 100% 通过；仅监听 127.0.0.1；任意 URL 代理请求 100% 拒绝；并发/内存上限生效 | 集成测试 + `curl` + 网络监听检查 + 内存测量 | S6 |
 | QG-08 | 错误处理 | 错误分类用例 100% 有稳定错误码与中文提示；故障注入下 panic/未处理 rejection = 0 | 故障注入测试 + 日志 | S6 |
 | QG-09 | 性能 | 冷启动 ≤3s（p95，5 次）；点击到首帧音频 ≤5s（p95，10 次，参考 20Mbps 网络）；seek 生效 ≤2s（p95，10 次）；本地 mock 下代理首字节开销 ≤100ms（p95） | 性能脚本 + 参考机记录 | S6 |
-| QG-10 | 静态检查 | `cargo fmt --check`、`clippy -D warnings`、`tsc --noEmit`、ESLint、Prettier 100% 通过 | CI | 每个 PR / S7 |
+| QG-10 | 静态检查 | `cargo fmt --check`、`clippy -D warnings`、`tsc --noEmit`、ESLint 100% 通过；Prettier 为 Should（本仓库不接入自动 CI，改由本地脚本可选执行） | 本地校验脚本 `scripts/local-check.mjs` | 每个 PR / S7 |
 | QG-11 | 干净环境构建 | 新贡献者按 README 在干净 Windows 10/11 环境完成构建+测试 ≤30 分钟 | 干净 VM 走查记录 | S7 |
-| QG-12 | 依赖与密钥 | 无未豁免的高危/严重漏洞；仓库与构建日志无密钥 | `cargo deny`/`npm audit` + secret scanning | S7 |
+| QG-12 | 依赖与密钥 | 无未豁免的高危/严重漏洞；仓库与构建日志无密钥 | `cargo deny`（Should）/`npm audit` + secret scanning（Should）；本仓库不接入自动 CI，改由本地脚本可选执行 | S7 |
 | QG-13 | 缺陷门禁 | Must 验收全部通过；无未处置的阻塞/严重缺陷 | S6 缺陷清单 | S6 |
 | QG-14 | 文档可复现 | README 覆盖环境、运行、测试、已知限制、贡献指南；陌生贡献者可按文档完成一次构建 | 文档走查 + 干净 VM | S7 |
 

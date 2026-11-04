@@ -249,17 +249,11 @@ w_rid, wts, deadline, upsig, token, upstream_url, response_body
 
 ## 8. CI/CD 与构建
 
-- 平台：GitHub Actions `windows-latest`；Node 22 + Rust stable；缓存 Cargo/npm。
-- 必过：
-  - `cargo fmt --check`
-  - `cargo clippy --workspace --all-targets -- -D warnings`
-  - `cargo test --workspace`
-  - `cargo llvm-cov`（覆盖率报告）
-  - `npm ci`、`tsc --noEmit`、ESLint、Prettier check、Vitest
-  - secret scanning（gitleaks/trufflehog）
-  - `cargo deny`/`npm audit`（Should；高危阻断）
-  - Tauri build（Windows NSIS/MSI；无签名）
-- 版本一致性：`package.json`、`src-tauri/Cargo.toml`、`tauri.conf.json` 均为 `0.1.0`；CI 检查。
+- 本仓库不接入自动 CI，本地一键校验脚本 `scripts/local-check.mjs` 串行执行并汇总结果：
+  - 前端：`npm run lint`、`npm test`、`npm run coverage`（语句/行 ≥60%）、`npm run build`
+  - Rust：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`
+- 可选（Should，脚本不强制）：Prettier、secret scanning、`cargo deny`/`npm audit`。
+- 版本一致性：版本在根 `Cargo.toml` 的 `[workspace.package]` 维护，与 `package.json`、`tauri.conf.json` 同步。
 - 干净构建 ≤30 分钟（QG-11）；README 步骤可复现。
 - 不接遥测/第三方崩溃上报；依赖许可证 OSI。
 

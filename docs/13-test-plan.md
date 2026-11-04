@@ -35,7 +35,7 @@
 | 前端单元/组件 | Vitest + Testing Library | 状态机/seek/end/UI/可访问性 | 每个 PR/M5 |
 | E2E | tauri-driver + msedgedriver（P-13） | 导入 Cookie→解析→曲目→播放→切歌→重启 | M5/S6 |
 | 真机手动 | Windows 10/11 + WebView2 | 真实网络/登录/受限样本/休眠/缓存扫描 | S6 |
-| 静态/安全 | fmt/clippy/tsc/eslint/secret scan/cargo deny | 依赖/敏感信息/边界 | CI/S6 |
+| 静态/安全 | fmt/clippy/tsc/eslint/secret scan/cargo deny | 依赖/敏感信息/边界 | 本地脚本/S6 |
 | 性能 | 脚本 + 参考机 | 启动/首帧/seek/代理开销 | S6 |
 
 ## 3. 环境与数据

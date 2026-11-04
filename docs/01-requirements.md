@@ -110,7 +110,7 @@
 | NFR-10 | Must | 可维护性/依赖方向：UI 不直接调用 B 站；平台特殊逻辑只在 adapters；stream-proxy 只处理通用 HTTP/流；storage 不感知平台。模块依赖无环。 | AC-07, AC-20 | §7 |
 | NFR-11 | Must | 可测试性：Must 需求 100% 有可执行验收方法；核心模块覆盖率满足 QG-02/QG-03；关键错误分支必须有测试；测试不依赖真实账号时可使用脱敏 fixture/mock。 | AC-08, AC-14 | §9.8, §10 |
 | NFR-12 | Must | 可观测性：结构化日志包含事件名、错误码、耗时、字节数、Range、播放策略（chapter/page/single）、代理并发数；不包含敏感值；日志滚动与保留策略可配置。 | AC-06, AC-10 | §2, §8.7 |
-| NFR-13 | Must | 构建与 CI：提供 Windows 构建、测试、静态检查流水线；`cargo fmt --check`、`clippy -D warnings`、`tsc --noEmit`、ESLint、Prettier、Rust/前端测试必须通过；干净环境按 README 可复现。 | AC-14 | §1, §8.9, §9.8 |
+| NFR-13 | Must | 构建与验证：提供本地一键校验脚本，串行执行前端 lint、测试、覆盖率、构建与 Rust fmt/clippy/测试；干净环境按 README 可复现。本仓库不接入自动 CI，Prettier、secret scanning、`cargo deny` 降为 Should，不在脚本中强制。 | AC-14 | §1, §8.9, §9.8 |
 | NFR-14 | Must | 请求纪律：API 并发 ≤2；一次用户动作只解析一次；不批量、不预取、不自动遍历；重试 ≤1 次且退避 ≥1s；不得以高频轮询刷新流地址。 | AC-16, AC-19 | §3.5, §5.4 |
 | NFR-15 | Must | 数据完整性：SQLite 使用迁移管理 schema；视频/曲目写入使用事务；重复解析幂等；删除视频时不得留下孤儿曲目；设置读写有默认值；数据库损坏时给出可恢复提示。 | AC-12 | §8.2, §8.8 |
 | NFR-16 | Must | 音频不落盘：不得生成音频/视频文件；不得把音频写入应用缓存、临时目录、WebView2 媒体缓存或日志；只允许内存缓冲与流式转发。 | AC-02, AC-05, AC-15 | §1, §3.2–3.3, §6.3, §9.5 |

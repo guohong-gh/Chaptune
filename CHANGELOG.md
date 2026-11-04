@@ -14,7 +14,7 @@ All notable changes to Chaptune are documented here.
 - Optional Cookie/SESSDATA storage in Windows Credential Manager, with redacted logs.
 - Player state machine, seek, auto-next, previous/next, volume, persisted auto-next setting.
 - WebView2 media-cache cleanup on startup and normal exit.
-- Frontend and Rust unit/integration tests, coverage thresholds, Windows CI, README and packaging configuration.
+- Frontend and Rust unit/integration tests, coverage thresholds, local verification script, README and packaging configuration.
 - Local NSIS and zh-CN MSI installers with unsigned-build notes.
 - S5 implementation report with task/test evidence and CR-02 status.
 - S6 local performance harness, 10-minute soak evidence, no-media scan, and dependency-audit notes.
@@ -38,13 +38,9 @@ All notable changes to Chaptune are documented here.
 
 ### Known limitations
 
-- `CR-02` conditions are still open: real expired/revoked login, real-account full-Cookie/cross-domain checks (the proxy/media sentinel check passed), private/paid/region permission cases, system sleep/restore, real 403/410/412, and permission/no-audio/malformed-JSON/WBI mappings.
-- The 10-minute no-media soak passed locally; clean Windows 10/11 VM verification is still pending.
-- Local 25-run performance baseline passes startup/first-frame/seek/proxy-overhead p95; clean reference-machine/VM performance verification is still pending.
-- Rust Windows target OSV audit found 0 vulnerabilities; the all-target graph still contains Linux-only GTK/WebKitGTK advisories (`glib`, `proc-macro-error`) that are not built on Windows.
-- Installers are unsigned; the 2026-10-26 package passed local NSIS install/start/uninstall smoke. The 2026-10-27 CR-04 candidate was rebuilt but not re-smoked, and clean Windows 10/11 VM verification is still pending.
-- CR-04 automation passes, but manual B-13–B-15 are pending; the mock full-chain E2E was not rerun after CR-04 because `msedgedriver` is unavailable locally.
-- `0.1.0` must not be released until `CR-02` closes in S6, CR-04 manual B-13–B-15 pass, and all Must acceptance criteria pass.
+- `CR-02` 未关闭条件、CR-04 人工 B-13～B-15 与发布阻塞项见 `docs/change-requests.md`。
+- 干净 Windows 10/11 VM 的构建、安装与性能验证仍待完成；安装包未签名。
+- Rust Windows target OSV 审计 0 漏洞；all-target 图仍有仅 Linux 的 GTK/WebKitGTK 告警，不进入 Windows 构建。
 
 ## [0.1.0] - not released
 

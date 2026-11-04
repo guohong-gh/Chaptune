@@ -27,7 +27,6 @@ chaptune/
 ├─ package.json
 ├─ vite.config.ts
 ├─ tsconfig.json
-├─ .github/workflows/ci.yml
 ├─ README.md
 ├─ CHANGELOG.md
 └─ LICENSE
@@ -37,7 +36,7 @@ chaptune/
 
 - 以 S5 生成的 `Cargo.lock`/`package-lock.json` 为准；只使用稳定版本。
 - 主要依赖：Tauri 2、Rust stable、Tokio、Serde、Reqwest（rustls、stream）、Axum、rusqlite（bundled）、keyring（windows-native）、secrecy、tracing、uuid、url、rand、base64。
-- 前端：React、TypeScript、Vite、Zustand、Vitest、Testing Library、ESLint、Prettier；不引入 UI 组件库/远程字体/埋点 SDK。
+- 前端：React、TypeScript、Vite、Vitest、Testing Library、ESLint；不引入 UI 组件库/远程字体/埋点 SDK。（Zustand、Prettier 为原计划，未实施）
 - 版本一致性：`0.1.0` 同步于 `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`。
 
 ## 2. 模块详细设计

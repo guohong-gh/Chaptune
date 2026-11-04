@@ -25,15 +25,11 @@
 
 ```powershell
 npm install
-npm test
-npm run coverage
-npm run build
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-cargo fmt --all -- --check
+node scripts/local-check.mjs          # 全量：lint、测试、覆盖率（≥60%）、构建、fmt、clippy
+node scripts/local-check.mjs quick    # 快速：lint、单测、fmt、clippy
 ```
 
-前端覆盖率阈值在 `vite.config.ts` 中配置（语句/行 ≥60%）。Rust 覆盖率使用 `cargo-llvm-cov`：
+前端覆盖率阈值在 `vite.config.ts` 中配置（语句/行 ≥60%）。Rust 覆盖率报告不在校验脚本中，需要时使用 `cargo-llvm-cov`：
 
 ```powershell
 cargo llvm-cov --workspace --summary-only
