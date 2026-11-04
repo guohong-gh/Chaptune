@@ -318,6 +318,8 @@ mod tests {
         writer.write_all(b"hello\n").unwrap();
         writer.flush().unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "hello\n");
+        // Windows 不允许删除仍被打开的文件；先释放 writer 句柄再清理目录。
+        drop(writer);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -331,6 +333,7 @@ mod tests {
         writer.flush().unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "abc");
         assert!(rotated_path(&path, 1).exists());
+        drop(writer);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -351,6 +354,7 @@ mod tests {
         assert!(rotated_path(&path, 4).exists());
         assert!(!rotated_path(&path, 5).exists());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        drop(writer);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -367,6 +371,8 @@ mod tests {
         file.set_len(MAX_BYTES).unwrap();
         let _writer = RollingWriter::new(path.clone()).unwrap();
         assert!(rotated_path(&path, 1).exists());
+        drop(file);
+        drop(_writer);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -446,6 +452,8 @@ mod tests {
         clone.write_all(b"one\n").unwrap();
         clone.flush().unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "one\n");
+        drop(clone);
+        drop(shared);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -463,6 +471,7 @@ mod tests {
         .join();
         let mut writer = shared;
         assert!(writer.write_all(b"x").is_err());
+        drop(writer);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
