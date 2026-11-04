@@ -11,6 +11,9 @@ use url::Url;
 
 use super::*;
 
+const CHUNK_BYTES: usize = 64 * 1024;
+const PER_STREAM_BYTES: usize = 8 * 1024 * 1024;
+
 #[derive(Default)]
 struct RecordingSink {
     events: Mutex<Vec<UpstreamStatusEvent>>,
@@ -63,7 +66,9 @@ async fn start_upstream() -> (String, CancellationToken) {
                 "slow"
             }),
         )
-        .route("/slow-stream", get(slow_stream));
+        .route("/slow-stream", get(slow_stream))
+        .route("/chunks-exact", get(|| async { chunked_media(128).await }))
+        .route("/chunks-over", get(|| async { chunked_media(129).await }));
     let shutdown = CancellationToken::new();
     let token = shutdown.clone();
     tokio::spawn(async move {
@@ -162,6 +167,21 @@ async fn slow_stream() -> Response {
         .into_response()
 }
 
+async fn chunked_media(chunks: usize) -> Response {
+    let chunk = Bytes::from(vec![0u8; CHUNK_BYTES]);
+    let stream = async_stream::stream! {
+        for _ in 0..chunks {
+            yield Ok::<_, Infallible>(chunk.clone());
+        }
+    };
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "audio/mp4")],
+        Body::from_stream(stream),
+    )
+        .into_response()
+}
+
 async fn start_proxy(sink: Arc<RecordingSink>) -> (ProxyHandle, String, CancellationToken) {
     let (upstream, upstream_shutdown) = start_upstream().await;
     let proxy = StreamProxy::start(
@@ -190,9 +210,11 @@ fn descriptor(upstream: &str, path: &str) -> UpstreamDescriptor {
 async fn forwards_get_head_range_and_cors_without_cache() {
     let sink = Arc::new(RecordingSink::default());
     let (proxy, upstream, upstream_shutdown) = start_proxy(sink.clone()).await;
-    let ticket = proxy
-        .register_for_test(descriptor(&upstream, "/media"))
-        .unwrap();
+    let upstream_descriptor = descriptor(&upstream, "/media");
+    let debug = format!("{upstream_descriptor:?}");
+    assert!(!debug.contains(&upstream));
+    assert!(debug.contains("<redacted>"));
+    let ticket = proxy.register_for_test(upstream_descriptor).unwrap();
     let client = reqwest::Client::new();
 
     let response = client
@@ -576,6 +598,95 @@ async fn local_proxy_range_overhead_is_within_budget() {
     assert!(
         p95 < Duration::from_millis(100),
         "local proxy Range p95 {p95:?} exceeds 100ms"
+    );
+
+    proxy.shutdown().await;
+    upstream_shutdown.cancel();
+}
+
+#[tokio::test]
+async fn aborts_stream_when_a_chunk_exceeds_the_byte_budget() {
+    let (upstream, upstream_shutdown) = start_upstream().await;
+
+    // Default limits serve /media (16 bytes) in full; the cases below shrink
+    // one budget below that, so the failure is attributable to the budget.
+    for limits in [
+        ProxyLimits {
+            per_stream_bytes: 8,
+            ..ProxyLimits::default()
+        },
+        ProxyLimits {
+            total_bytes: 8,
+            ..ProxyLimits::default()
+        },
+    ] {
+        let proxy = StreamProxy::start(limits, Arc::new(RecordingSink::default()))
+            .await
+            .unwrap();
+        let ticket = proxy
+            .register_for_test(descriptor(&upstream, "/media"))
+            .unwrap();
+        let aborted = match reqwest::Client::new().get(&ticket.url).send().await {
+            Ok(response) => response.bytes().await.is_err(),
+            Err(_) => true,
+        };
+        assert!(aborted, "oversized chunk should abort the response body");
+
+        proxy.shutdown().await;
+    }
+
+    upstream_shutdown.cancel();
+}
+
+#[tokio::test]
+async fn forwards_bytes_exactly_at_the_per_stream_budget() {
+    let sink = Arc::new(RecordingSink::default());
+    let (proxy, upstream, upstream_shutdown) = start_proxy(sink).await;
+    let ticket = proxy
+        .register_for_test(descriptor(&upstream, "/chunks-exact"))
+        .unwrap();
+    let response = reqwest::Client::new()
+        .get(&ticket.url)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.bytes().await.unwrap().len(), PER_STREAM_BYTES);
+
+    proxy.shutdown().await;
+    upstream_shutdown.cancel();
+}
+
+#[tokio::test]
+async fn aborts_when_cumulative_held_bytes_exceed_the_per_stream_budget() {
+    let sink = Arc::new(RecordingSink::default());
+    let (proxy, upstream, upstream_shutdown) = start_proxy(sink).await;
+    let ticket = proxy
+        .register_for_test(descriptor(&upstream, "/chunks-over"))
+        .unwrap();
+    let response = reqwest::Client::new()
+        .get(&ticket.url)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let mut stream = response.bytes_stream();
+    let mut total = 0usize;
+    let mut aborted = false;
+    while let Some(item) = stream.next().await {
+        match item {
+            Ok(bytes) => total += bytes.len(),
+            Err(_) => {
+                aborted = true;
+                break;
+            }
+        }
+    }
+    assert_eq!(total, PER_STREAM_BYTES);
+    assert!(
+        aborted,
+        "stream should abort once held bytes exceed the budget"
     );
 
     proxy.shutdown().await;

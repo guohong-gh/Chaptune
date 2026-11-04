@@ -48,13 +48,25 @@ impl Default for ProxyLimits {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct UpstreamDescriptor {
     pub url: Url,
     pub fallback_urls: Vec<Url>,
     pub headers: HeaderMap,
     pub mime_type: String,
     pub expires_at_ms: Option<i64>,
+}
+
+impl std::fmt::Debug for UpstreamDescriptor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UpstreamDescriptor")
+            .field("url", &"<redacted>")
+            .field("fallback_count", &self.fallback_urls.len())
+            .field("header_names", &self.headers.keys().collect::<Vec<_>>())
+            .field("mime_type", &self.mime_type)
+            .field("expires_at_ms", &self.expires_at_ms)
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -188,11 +200,54 @@ impl Registry {
     }
 }
 
+#[derive(Default)]
+struct BufferedBytes {
+    used: AtomicUsize,
+}
+
+impl BufferedBytes {
+    fn reserve(self: &Arc<Self>, bytes: usize, limit: usize) -> Option<BufferedBytesGuard> {
+        let mut current = self.used.load(Ordering::Relaxed);
+        loop {
+            let next = current.saturating_add(bytes);
+            if next > limit {
+                return None;
+            }
+            match self.used.compare_exchange_weak(
+                current,
+                next,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => {
+                    return Some(BufferedBytesGuard {
+                        budget: self.clone(),
+                        bytes,
+                    })
+                }
+                Err(actual) => current = actual,
+            }
+        }
+    }
+}
+
+struct BufferedBytesGuard {
+    budget: Arc<BufferedBytes>,
+    bytes: usize,
+}
+
+impl Drop for BufferedBytesGuard {
+    fn drop(&mut self) {
+        self.budget.used.fetch_sub(self.bytes, Ordering::Relaxed);
+    }
+}
+
 #[derive(Clone)]
 struct AppState {
     registry: Arc<Registry>,
     client: reqwest::Client,
     semaphore: Arc<Semaphore>,
+    buffered: Arc<BufferedBytes>,
     limits: ProxyLimits,
 }
 
@@ -310,6 +365,7 @@ impl StreamProxy {
             registry: registry.clone(),
             client,
             semaphore: Arc::new(Semaphore::new(limits.max_concurrent)),
+            buffered: Arc::new(BufferedBytes::default()),
             limits: limits.clone(),
         };
         let shutdown = CancellationToken::new();
@@ -565,6 +621,9 @@ async fn stream_handler(
     );
     let mut byte_stream = upstream.bytes_stream();
     let chunk_size = state.limits.chunk_size.max(1024);
+    let per_stream_bytes = state.limits.per_stream_bytes;
+    let total_bytes = state.limits.total_bytes;
+    let buffered = state.buffered.clone();
     let cancelled = entry.cancelled.clone();
     let stream = async_stream::stream! {
         // Hold the concurrency permit until the client finishes (or drops)
@@ -572,6 +631,7 @@ async fn stream_handler(
         // the upstream stream immediately.
         let _permit = permit;
         let mut sent = 0u64;
+        let mut held = 0usize;
         loop {
             tokio::select! {
                 _ = cancelled.cancelled() => {
@@ -585,6 +645,28 @@ async fn stream_handler(
                     };
                     match item {
                         Ok(bytes) => {
+                            held = held.saturating_add(bytes.len());
+                            if held > per_stream_bytes {
+                                tracing::warn!(
+                                    event = "proxy_body_budget_exceeded",
+                                    sent,
+                                    chunk = bytes.len(),
+                                    held,
+                                    limit = "per_stream"
+                                );
+                                yield Err(std::io::Error::other("budget"));
+                                break;
+                            }
+                            let Some(_budget) = buffered.reserve(bytes.len(), total_bytes) else {
+                                tracing::warn!(
+                                    event = "proxy_body_budget_exceeded",
+                                    sent,
+                                    chunk = bytes.len(),
+                                    limit = "total"
+                                );
+                                yield Err(std::io::Error::other("budget"));
+                                break;
+                            };
                             sent = sent.saturating_add(bytes.len() as u64);
                             if bytes.len() <= chunk_size {
                                 yield Ok::<_, std::io::Error>(bytes);
