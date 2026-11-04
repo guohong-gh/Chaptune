@@ -3,7 +3,8 @@ use std::sync::{Arc, Mutex};
 use chaptune_adapters::{AudioStreamDescriptor, SourceAdapter};
 use chaptune_core::{
     track_builder::now_ms, AppError, AuthCheck, AuthStatus, CredentialStore, ErrorCode,
-    LibraryVideo, MetadataStore, PlaybackSource, ResolvedVideo, Settings, Track, VideoDetail,
+    LibraryVideo, MetadataStore, MoveDirection, PlaybackSource, Playlist, PlaylistDetail,
+    ResolvedVideo, SavedTrack, Settings, Track, VideoDetail,
 };
 use chaptune_stream_proxy::{ProxyHandle, UpstreamDescriptor};
 
@@ -147,6 +148,97 @@ impl AppService {
             .map_err(|_| AppError::new(ErrorCode::InternalError))?
     }
 
+    pub async fn list_favorites(&self) -> Result<Vec<SavedTrack>, AppError> {
+        self.store_task(|store| store.list_favorites()).await
+    }
+
+    pub async fn set_favorite(
+        &self,
+        track_id: &str,
+        favorite: bool,
+    ) -> Result<SavedTrack, AppError> {
+        let track_id = track_id.to_string();
+        self.store_task(move |store| store.set_favorite(&track_id, favorite))
+            .await
+    }
+
+    pub async fn rename_track(
+        &self,
+        track_id: &str,
+        title: Option<String>,
+    ) -> Result<SavedTrack, AppError> {
+        let track_id = track_id.to_string();
+        self.store_task(move |store| store.rename_track(&track_id, title.as_deref()))
+            .await
+    }
+
+    pub async fn list_playlists(&self) -> Result<Vec<Playlist>, AppError> {
+        self.store_task(|store| store.list_playlists()).await
+    }
+
+    pub async fn create_playlist(&self, name: &str) -> Result<Playlist, AppError> {
+        let name = name.to_string();
+        self.store_task(move |store| store.create_playlist(&name))
+            .await
+    }
+
+    pub async fn rename_playlist(
+        &self,
+        playlist_id: &str,
+        name: &str,
+    ) -> Result<Playlist, AppError> {
+        let playlist_id = playlist_id.to_string();
+        let name = name.to_string();
+        self.store_task(move |store| store.rename_playlist(&playlist_id, &name))
+            .await
+    }
+
+    pub async fn delete_playlist(&self, playlist_id: &str) -> Result<(), AppError> {
+        let playlist_id = playlist_id.to_string();
+        self.store_task(move |store| store.delete_playlist(&playlist_id))
+            .await
+    }
+
+    pub async fn get_playlist(&self, playlist_id: &str) -> Result<PlaylistDetail, AppError> {
+        let playlist_id = playlist_id.to_string();
+        self.store_task(move |store| store.get_playlist(&playlist_id))
+            .await
+    }
+
+    pub async fn add_to_playlist(
+        &self,
+        playlist_id: &str,
+        track_id: &str,
+    ) -> Result<PlaylistDetail, AppError> {
+        let playlist_id = playlist_id.to_string();
+        let track_id = track_id.to_string();
+        self.store_task(move |store| store.add_to_playlist(&playlist_id, &track_id))
+            .await
+    }
+
+    pub async fn remove_from_playlist(
+        &self,
+        playlist_id: &str,
+        track_id: &str,
+    ) -> Result<PlaylistDetail, AppError> {
+        let playlist_id = playlist_id.to_string();
+        let track_id = track_id.to_string();
+        self.store_task(move |store| store.remove_from_playlist(&playlist_id, &track_id))
+            .await
+    }
+
+    pub async fn move_playlist_item(
+        &self,
+        playlist_id: &str,
+        track_id: &str,
+        direction: MoveDirection,
+    ) -> Result<PlaylistDetail, AppError> {
+        let playlist_id = playlist_id.to_string();
+        let track_id = track_id.to_string();
+        self.store_task(move |store| store.move_playlist_item(&playlist_id, &track_id, direction))
+            .await
+    }
+
     pub fn auth_status(&self) -> Result<AuthStatus, AppError> {
         let stored = self.vault.status()?.stored;
         let last = self.last_auth.lock().ok().and_then(|guard| guard.clone());
@@ -194,6 +286,17 @@ impl AppService {
             *guard = Some(check.clone());
         }
         Ok(check)
+    }
+
+    async fn store_task<T, F>(&self, task: F) -> Result<T, AppError>
+    where
+        T: Send + 'static,
+        F: FnOnce(Arc<dyn MetadataStore>) -> Result<T, AppError> + Send + 'static,
+    {
+        let store = self.store.clone();
+        tokio::task::spawn_blocking(move || task(store))
+            .await
+            .map_err(|_| AppError::new(ErrorCode::InternalError))?
     }
 
     async fn get_track(&self, track_id: &str) -> Result<Track, AppError> {

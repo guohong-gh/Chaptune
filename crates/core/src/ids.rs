@@ -9,6 +9,10 @@ pub fn video_id(source: &str, source_video_id: &str) -> String {
     Uuid::new_v5(&VIDEO_NS, format!("{source}:{source_video_id}").as_bytes()).to_string()
 }
 
+pub fn playlist_id() -> String {
+    Uuid::new_v4().to_string()
+}
+
 pub fn track_id(
     source: &str,
     source_video_id: &str,

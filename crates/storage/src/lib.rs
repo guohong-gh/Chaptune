@@ -3,7 +3,8 @@ mod sqlite;
 pub use sqlite::SqliteStore;
 
 use chaptune_core::{
-    AppError, ErrorCode, LibraryVideo, MetadataStore, ResolvedVideo, Settings, Track, VideoDetail,
+    AppError, ErrorCode, LibraryVideo, MetadataStore, MoveDirection, Playlist, PlaylistDetail,
+    ResolvedVideo, SavedTrack, Settings, Track, VideoDetail,
 };
 
 /// A store used when the on-disk database could not be opened. It keeps the
@@ -38,6 +39,63 @@ impl MetadataStore for UnavailableStore {
     }
 
     fn set_autoplay_next(&self, _enabled: bool) -> Result<Settings, AppError> {
+        Err(unavailable())
+    }
+
+    fn list_favorites(&self) -> Result<Vec<SavedTrack>, AppError> {
+        Err(unavailable())
+    }
+
+    fn set_favorite(&self, _track_id: &str, _favorite: bool) -> Result<SavedTrack, AppError> {
+        Err(unavailable())
+    }
+
+    fn rename_track(&self, _track_id: &str, _title: Option<&str>) -> Result<SavedTrack, AppError> {
+        Err(unavailable())
+    }
+
+    fn list_playlists(&self) -> Result<Vec<Playlist>, AppError> {
+        Err(unavailable())
+    }
+
+    fn create_playlist(&self, _name: &str) -> Result<Playlist, AppError> {
+        Err(unavailable())
+    }
+
+    fn rename_playlist(&self, _playlist_id: &str, _name: &str) -> Result<Playlist, AppError> {
+        Err(unavailable())
+    }
+
+    fn delete_playlist(&self, _playlist_id: &str) -> Result<(), AppError> {
+        Err(unavailable())
+    }
+
+    fn get_playlist(&self, _playlist_id: &str) -> Result<PlaylistDetail, AppError> {
+        Err(unavailable())
+    }
+
+    fn add_to_playlist(
+        &self,
+        _playlist_id: &str,
+        _track_id: &str,
+    ) -> Result<PlaylistDetail, AppError> {
+        Err(unavailable())
+    }
+
+    fn remove_from_playlist(
+        &self,
+        _playlist_id: &str,
+        _track_id: &str,
+    ) -> Result<PlaylistDetail, AppError> {
+        Err(unavailable())
+    }
+
+    fn move_playlist_item(
+        &self,
+        _playlist_id: &str,
+        _track_id: &str,
+        _direction: MoveDirection,
+    ) -> Result<PlaylistDetail, AppError> {
         Err(unavailable())
     }
 

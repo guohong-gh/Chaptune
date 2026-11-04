@@ -6,9 +6,13 @@ import type {
   AuthCheck,
   AuthStatus,
   LibraryVideo,
+  MoveDirection,
   PlaybackSource,
+  Playlist,
+  PlaylistDetail,
   ResolvedVideo,
   RuntimeConfig,
+  SavedTrack,
   Settings,
   StreamErrorPayload,
   VideoDetail,
@@ -25,6 +29,34 @@ export const commands = {
   getSettings: () => invoke<Settings>("get_settings"),
   setAutoplayNext: (enabled: boolean) =>
     invoke<Settings>("set_autoplay_next", { enabled }),
+  listFavorites: () => invoke<SavedTrack[]>("list_favorites"),
+  setFavorite: (trackId: string, favorite: boolean) =>
+    invoke<SavedTrack>("set_favorite", { trackId, favorite }),
+  renameTrack: (trackId: string, title: string | null) =>
+    invoke<SavedTrack>("rename_track", { trackId, title }),
+  listPlaylists: () => invoke<Playlist[]>("list_playlists"),
+  createPlaylist: (name: string) =>
+    invoke<Playlist>("create_playlist", { name }),
+  renamePlaylist: (playlistId: string, name: string) =>
+    invoke<Playlist>("rename_playlist", { playlistId, name }),
+  deletePlaylist: (playlistId: string) =>
+    invoke<void>("delete_playlist", { playlistId }),
+  getPlaylist: (playlistId: string) =>
+    invoke<PlaylistDetail>("get_playlist", { playlistId }),
+  addToPlaylist: (playlistId: string, trackId: string) =>
+    invoke<PlaylistDetail>("add_to_playlist", { playlistId, trackId }),
+  removeFromPlaylist: (playlistId: string, trackId: string) =>
+    invoke<PlaylistDetail>("remove_from_playlist", { playlistId, trackId }),
+  movePlaylistItem: (
+    playlistId: string,
+    trackId: string,
+    direction: MoveDirection,
+  ) =>
+    invoke<PlaylistDetail>("move_playlist_item", {
+      playlistId,
+      trackId,
+      direction,
+    }),
   getAuthStatus: () => invoke<AuthStatus>("get_auth_status"),
   importCookie: (cookie: string) =>
     invoke<AuthStatus>("import_cookie", { cookie }),

@@ -1,5 +1,7 @@
 export type TrackStrategy = "chapter" | "page" | "single";
 
+export type AppView = "library" | "favorites" | "playlists";
+
 export interface Video {
   id: string;
   source: string;
@@ -17,6 +19,7 @@ export interface Track {
   pageNo: number;
   cid: number;
   title: string;
+  customTitle?: string | null;
   startMs: number;
   endMs: number;
   orderIndex: number;
@@ -43,6 +46,45 @@ export interface VideoDetail {
   video: Video;
   tracks: Track[];
 }
+
+export interface SavedTrack {
+  trackId: string;
+  videoId: string;
+  sourceVideoId: string;
+  videoTitle: string;
+  pageNo: number;
+  cid: number;
+  title: string;
+  customTitle: string | null;
+  startMs: number;
+  endMs: number;
+  orderIndex: number;
+  strategy: TrackStrategy;
+  favorited: boolean;
+  available: boolean;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface Playlist {
+  id: string;
+  name: string;
+  itemCount: number;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface PlaylistItem {
+  track: SavedTrack;
+  position: number;
+}
+
+export interface PlaylistDetail {
+  playlist: Playlist;
+  items: PlaylistItem[];
+}
+
+export type MoveDirection = "up" | "down";
 
 export interface PlaybackSource {
   trackId: string;

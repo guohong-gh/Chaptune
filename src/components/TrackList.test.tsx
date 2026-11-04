@@ -50,6 +50,42 @@ describe("TrackList", () => {
     expect(onPlay).toHaveBeenCalledWith(tracks[1]);
   });
 
+  it("shows custom titles and row actions", async () => {
+    const onToggleFavorite = vi.fn();
+    const onAddToPlaylist = vi.fn();
+    const onRename = vi.fn();
+    render(
+      <TrackList
+        tracks={[{ ...tracks[0], customTitle: "我的开场" }]}
+        currentTrackId={null}
+        playing={false}
+        favoriteIds={new Set(["t1"])}
+        onPlay={() => undefined}
+        onToggleFavorite={onToggleFavorite}
+        onAddToPlaylist={onAddToPlaylist}
+        onRename={onRename}
+      />,
+    );
+
+    expect(screen.getByText("我的开场")).toBeInTheDocument();
+    expect(screen.getByText("原名：开场")).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "取消收藏 我的开场" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "添加到歌单 我的开场" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "重命名 我的开场" }),
+    );
+    expect(onToggleFavorite).toHaveBeenCalledWith({
+      ...tracks[0],
+      customTitle: "我的开场",
+    });
+    expect(onAddToPlaylist).toHaveBeenCalled();
+    expect(onRename).toHaveBeenCalled();
+  });
+
   it("shows an empty state", () => {
     render(
       <TrackList tracks={[]} currentTrackId={null} playing={false} onPlay={() => undefined} />,

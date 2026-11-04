@@ -12,3 +12,4 @@ tokio.workspace = true
 
 [dev-dependencies]
 async-trait.workspace = true
+chaptune-storage = { path = "../storage" }

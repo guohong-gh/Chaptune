@@ -1,5 +1,6 @@
 import type { Track } from "../types";
 import { formatDuration } from "../lib/format";
+import { displayTitle } from "../lib/tracks";
 
 interface PlayerBarProps {
   track: Track | null;
@@ -52,16 +53,19 @@ export function PlayerBar({
   onNext,
 }: PlayerBarProps) {
   const max = Math.max(durationMs, 1);
+  const title = track ? displayTitle(track) : "选择一段音频开始";
+  const originalTitle = track?.customTitle ? track.title : null;
   return (
     <footer className="player" aria-label="播放器">
       <div className="player__track">
         <span className="player__eyebrow">正在播放</span>
-        <strong className="player__title" title={track?.title}>
-          {track ? track.title : "选择一段音频开始"}
+        <strong className="player__title" title={title}>
+          {title}
         </strong>
         {track ? (
-          <span className="player__sub">
+          <span className="player__sub" title={originalTitle ?? undefined}>
             P{track.pageNo} · {formatDuration(track.endMs - track.startMs)}
+            {originalTitle ? ` · 原名：${originalTitle}` : ""}
           </span>
         ) : null}
       </div>

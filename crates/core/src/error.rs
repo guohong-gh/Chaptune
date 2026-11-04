@@ -23,6 +23,8 @@ pub enum ErrorCode {
     PlaybackError,
     RangeNotSatisfiable,
     PlatformError,
+    InvalidInput,
+    PlaylistNotFound,
     InternalError,
 }
 
@@ -49,6 +51,8 @@ impl ErrorCode {
             Self::PlaybackError => "播放失败，请重试",
             Self::RangeNotSatisfiable => "音频范围请求失败，请重试",
             Self::PlatformError => "B 站返回未识别错误",
+            Self::InvalidInput => "输入内容不合法",
+            Self::PlaylistNotFound => "歌单不存在",
             Self::InternalError => "发生内部错误",
         }
     }
@@ -127,6 +131,8 @@ mod tests {
             ErrorCode::PlaybackError,
             ErrorCode::RangeNotSatisfiable,
             ErrorCode::PlatformError,
+            ErrorCode::InvalidInput,
+            ErrorCode::PlaylistNotFound,
             ErrorCode::InternalError,
         ];
 

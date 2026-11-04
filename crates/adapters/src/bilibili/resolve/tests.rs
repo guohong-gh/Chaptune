@@ -331,6 +331,9 @@ async fn resolves_audio_stream_and_ignores_video_metadata() {
         "https://www.bilibili.com/"
     );
     assert!(descriptor.headers.contains_key(USER_AGENT));
+    let debug = format!("{descriptor:?}");
+    assert!(!debug.contains("media.example.test"));
+    assert!(debug.contains("<redacted>"));
     handle.abort();
 }
 
@@ -362,6 +365,7 @@ async fn reports_invalid_view_shapes_and_missing_audio() {
         page_no: 1,
         cid: 104,
         title: "无音频".to_string(),
+        custom_title: None,
         start_ms: 0,
         end_ms: 1000,
         order_index: 0,

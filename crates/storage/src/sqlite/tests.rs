@@ -10,6 +10,7 @@ fn resolved(track_count: usize) -> ResolvedVideo {
             page_no: 1,
             cid: 1,
             title: format!("段 {index}"),
+            custom_title: None,
             start_ms: index as i64 * 10_000,
             end_ms: (index as i64 + 1) * 10_000,
             order_index: index as u32,
@@ -71,6 +72,242 @@ fn replaces_tracks_and_rejects_id_mismatch() {
     let error = store.upsert_resolved(&mismatch).unwrap_err();
     assert_eq!(error.code, ErrorCode::StorageError);
     assert_eq!(store.get_video("v1").unwrap().unwrap().tracks.len(), 1);
+}
+
+#[test]
+fn favorites_and_custom_titles_survive_reparse() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    store.upsert_resolved(&resolved(3)).unwrap();
+
+    let favorite = store.set_favorite("t1", true).unwrap();
+    assert!(favorite.favorited);
+    assert!(favorite.available);
+    assert_eq!(favorite.track_id, "t1");
+
+    let renamed = store.rename_track("t1", Some("  我的开场  ")).unwrap();
+    assert_eq!(renamed.custom_title.as_deref(), Some("我的开场"));
+    assert_eq!(
+        store
+            .get_track("t1")
+            .unwrap()
+            .unwrap()
+            .custom_title
+            .as_deref(),
+        Some("我的开场")
+    );
+    assert_eq!(
+        store.get_video("v1").unwrap().unwrap().tracks[1]
+            .custom_title
+            .as_deref(),
+        Some("我的开场")
+    );
+
+    store.upsert_resolved(&resolved(3)).unwrap();
+    let favorites = store.list_favorites().unwrap();
+    assert_eq!(favorites.len(), 1);
+    assert_eq!(favorites[0].track_id, "t1");
+    assert_eq!(favorites[0].custom_title.as_deref(), Some("我的开场"));
+    assert!(favorites[0].available);
+
+    store.set_favorite("t1", false).unwrap();
+    assert!(store.list_favorites().unwrap().is_empty());
+
+    let reset = store.rename_track("t1", None).unwrap();
+    assert_eq!(reset.custom_title, None);
+}
+
+#[test]
+fn playlists_support_crud_reorder_and_membership() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    store.upsert_resolved(&resolved(3)).unwrap();
+
+    let playlist = store.create_playlist("  通勤  ").unwrap();
+    assert_eq!(playlist.name, "通勤");
+    assert_eq!(playlist.item_count, 0);
+
+    let renamed = store.rename_playlist(&playlist.id, "夜路").unwrap();
+    assert_eq!(renamed.name, "夜路");
+
+    let detail = store.add_to_playlist(&playlist.id, "t0").unwrap();
+    assert_eq!(detail.items.len(), 1);
+    assert_eq!(detail.items[0].track.track_id, "t0");
+    store.add_to_playlist(&playlist.id, "t1").unwrap();
+    store.add_to_playlist(&playlist.id, "t2").unwrap();
+    let detail = store.add_to_playlist(&playlist.id, "t0").unwrap();
+    assert_eq!(detail.items.len(), 3);
+    assert_eq!(
+        detail
+            .items
+            .iter()
+            .map(|item| item.track.track_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["t0", "t1", "t2"]
+    );
+
+    let detail = store
+        .move_playlist_item(&playlist.id, "t0", MoveDirection::Down)
+        .unwrap();
+    assert_eq!(
+        detail
+            .items
+            .iter()
+            .map(|item| item.track.track_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["t1", "t0", "t2"]
+    );
+    let detail = store
+        .move_playlist_item(&playlist.id, "t0", MoveDirection::Up)
+        .unwrap();
+    assert_eq!(
+        detail
+            .items
+            .iter()
+            .map(|item| item.track.track_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["t0", "t1", "t2"]
+    );
+
+    let detail = store.remove_from_playlist(&playlist.id, "t1").unwrap();
+    assert_eq!(detail.items.len(), 2);
+    assert_eq!(store.list_playlists().unwrap()[0].item_count, 2);
+
+    store.delete_playlist(&playlist.id).unwrap();
+    assert_eq!(
+        store.get_playlist(&playlist.id).unwrap_err().code,
+        ErrorCode::PlaylistNotFound
+    );
+    assert!(store.list_playlists().unwrap().is_empty());
+}
+
+#[test]
+fn playlist_validation_and_missing_ids_are_reported() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    store.upsert_resolved(&resolved(1)).unwrap();
+
+    assert_eq!(
+        store.create_playlist("   ").unwrap_err().code,
+        ErrorCode::InvalidInput
+    );
+    assert_eq!(
+        store.add_to_playlist("missing", "t0").unwrap_err().code,
+        ErrorCode::PlaylistNotFound
+    );
+    assert_eq!(
+        store.set_favorite("missing", true).unwrap_err().code,
+        ErrorCode::VideoNotFound
+    );
+    assert_eq!(
+        store
+            .rename_track("t0", Some(&"x".repeat(121)))
+            .unwrap_err()
+            .code,
+        ErrorCode::InvalidInput
+    );
+    assert_eq!(
+        store.rename_track("t0", Some("   ")).unwrap_err().code,
+        ErrorCode::InvalidInput
+    );
+}
+
+#[test]
+fn reparse_reconciles_changed_track_ids_and_playlist_membership() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    store.upsert_resolved(&resolved(1)).unwrap();
+    let playlist = store.create_playlist("收藏夹").unwrap();
+    store.add_to_playlist(&playlist.id, "t0").unwrap();
+    store.set_favorite("t0", true).unwrap();
+
+    let mut changed = resolved(1);
+    changed.tracks[0].id = "t0-new".to_string();
+    changed.tracks[0].end_ms = 12_000;
+    store.upsert_resolved(&changed).unwrap();
+
+    let favorites = store.list_favorites().unwrap();
+    assert_eq!(favorites.len(), 1);
+    assert_eq!(favorites[0].track_id, "t0-new");
+    assert_eq!(favorites[0].end_ms, 12_000);
+    assert!(favorites[0].available);
+
+    let detail = store.get_playlist(&playlist.id).unwrap();
+    assert_eq!(detail.items[0].track.track_id, "t0-new");
+}
+
+#[test]
+fn missing_tracks_remain_visible_as_unavailable() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    store.upsert_resolved(&resolved(3)).unwrap();
+    let playlist = store.create_playlist("保留").unwrap();
+    store.add_to_playlist(&playlist.id, "t2").unwrap();
+    store.set_favorite("t2", true).unwrap();
+
+    store.upsert_resolved(&resolved(2)).unwrap();
+
+    let favorites = store.list_favorites().unwrap();
+    assert_eq!(favorites.len(), 1);
+    assert_eq!(favorites[0].track_id, "t2");
+    assert!(!favorites[0].available);
+
+    let detail = store.get_playlist(&playlist.id).unwrap();
+    assert_eq!(detail.items.len(), 1);
+    assert_eq!(detail.items[0].track.track_id, "t2");
+    assert!(!detail.items[0].track.available);
+
+    let removed = store.set_favorite("t2", false).unwrap();
+    assert!(!removed.favorited);
+    assert!(!removed.available);
+    assert!(store.list_favorites().unwrap().is_empty());
+    assert_eq!(store.get_playlist(&playlist.id).unwrap().items.len(), 1);
+}
+
+#[test]
+fn schema_version_one_migrates_to_playlist_support() {
+    let dir = std::env::temp_dir().join(format!(
+        "chaptune-storage-migrate-{}-{}",
+        std::process::id(),
+        now_ms()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("v1.sqlite3");
+    {
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE videos (
+                id TEXT PRIMARY KEY NOT NULL, source TEXT NOT NULL,
+                source_video_id TEXT NOT NULL, title TEXT NOT NULL,
+                duration_ms INTEGER NOT NULL, page_count INTEGER NOT NULL,
+                fetched_at_ms INTEGER NOT NULL, created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL, UNIQUE (source, source_video_id)
+             );
+             CREATE TABLE tracks (
+                id TEXT PRIMARY KEY NOT NULL, video_id TEXT NOT NULL,
+                source_video_id TEXT NOT NULL, page_no INTEGER NOT NULL,
+                cid INTEGER NOT NULL, title TEXT NOT NULL, start_ms INTEGER NOT NULL,
+                end_ms INTEGER NOT NULL, order_index INTEGER NOT NULL,
+                strategy TEXT NOT NULL, UNIQUE (video_id, order_index)
+             );
+             CREATE TABLE settings (
+                key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+             );
+             INSERT INTO videos VALUES ('v1', 'bilibili', 'BV1Xdnc6jEbL', '旧视频',
+                427000, 1, 1, 1, 1);
+             INSERT INTO tracks VALUES ('t1', 'v1', 'BV1Xdnc6jEbL', 1, 1, '旧章节',
+                0, 10000, 0, 'chapter');
+             INSERT INTO settings VALUES ('autoplay_next', 'true', 1);
+             PRAGMA user_version = 1;",
+        )
+        .unwrap();
+    }
+    {
+        let store = SqliteStore::open(&path).unwrap();
+        assert_eq!(store.get_video("v1").unwrap().unwrap().tracks.len(), 1);
+        assert_eq!(store.get_track("t1").unwrap().unwrap().title, "旧章节");
+        let playlist = store.create_playlist("迁移后").unwrap();
+        store.add_to_playlist(&playlist.id, "t1").unwrap();
+        assert_eq!(store.get_playlist(&playlist.id).unwrap().items.len(), 1);
+        store.integrity_check().unwrap();
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

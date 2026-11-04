@@ -1,6 +1,6 @@
 use chaptune_core::{
-    AppError, AuthCheck, AuthStatus, ErrorCode, LibraryVideo, PlaybackSource, ResolvedVideo,
-    RuntimeConfig, Settings, VideoDetail,
+    AppError, AuthCheck, AuthStatus, ErrorCode, LibraryVideo, MoveDirection, PlaybackSource,
+    Playlist, PlaylistDetail, ResolvedVideo, RuntimeConfig, SavedTrack, Settings, VideoDetail,
 };
 use tauri::State;
 
@@ -61,6 +61,119 @@ pub async fn set_autoplay_next(
     enabled: bool,
 ) -> Result<Settings, AppError> {
     state.service.set_autoplay_next(enabled).await
+}
+
+#[tauri::command]
+pub async fn list_favorites(state: State<'_, AppState>) -> Result<Vec<SavedTrack>, AppError> {
+    state.service.list_favorites().await
+}
+
+#[tauri::command]
+pub async fn set_favorite(
+    state: State<'_, AppState>,
+    track_id: String,
+    favorite: bool,
+) -> Result<SavedTrack, AppError> {
+    require_id(&track_id)?;
+    state.service.set_favorite(&track_id, favorite).await
+}
+
+#[tauri::command]
+pub async fn rename_track(
+    state: State<'_, AppState>,
+    track_id: String,
+    title: Option<String>,
+) -> Result<SavedTrack, AppError> {
+    require_id(&track_id)?;
+    state.service.rename_track(&track_id, title).await
+}
+
+#[tauri::command]
+pub async fn list_playlists(state: State<'_, AppState>) -> Result<Vec<Playlist>, AppError> {
+    state.service.list_playlists().await
+}
+
+#[tauri::command]
+pub async fn create_playlist(
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<Playlist, AppError> {
+    state.service.create_playlist(&name).await
+}
+
+#[tauri::command]
+pub async fn rename_playlist(
+    state: State<'_, AppState>,
+    playlist_id: String,
+    name: String,
+) -> Result<Playlist, AppError> {
+    require_id(&playlist_id)?;
+    state.service.rename_playlist(&playlist_id, &name).await
+}
+
+#[tauri::command]
+pub async fn delete_playlist(
+    state: State<'_, AppState>,
+    playlist_id: String,
+) -> Result<(), AppError> {
+    require_id(&playlist_id)?;
+    state.service.delete_playlist(&playlist_id).await
+}
+
+#[tauri::command]
+pub async fn get_playlist(
+    state: State<'_, AppState>,
+    playlist_id: String,
+) -> Result<PlaylistDetail, AppError> {
+    require_id(&playlist_id)?;
+    state.service.get_playlist(&playlist_id).await
+}
+
+#[tauri::command]
+pub async fn add_to_playlist(
+    state: State<'_, AppState>,
+    playlist_id: String,
+    track_id: String,
+) -> Result<PlaylistDetail, AppError> {
+    require_id(&playlist_id)?;
+    require_id(&track_id)?;
+    state.service.add_to_playlist(&playlist_id, &track_id).await
+}
+
+#[tauri::command]
+pub async fn remove_from_playlist(
+    state: State<'_, AppState>,
+    playlist_id: String,
+    track_id: String,
+) -> Result<PlaylistDetail, AppError> {
+    require_id(&playlist_id)?;
+    require_id(&track_id)?;
+    state
+        .service
+        .remove_from_playlist(&playlist_id, &track_id)
+        .await
+}
+
+#[tauri::command]
+pub async fn move_playlist_item(
+    state: State<'_, AppState>,
+    playlist_id: String,
+    track_id: String,
+    direction: MoveDirection,
+) -> Result<PlaylistDetail, AppError> {
+    require_id(&playlist_id)?;
+    require_id(&track_id)?;
+    state
+        .service
+        .move_playlist_item(&playlist_id, &track_id, direction)
+        .await
+}
+
+fn require_id(value: &str) -> Result<(), AppError> {
+    if value.trim().is_empty() || value.len() > 128 {
+        return Err(AppError::new(ErrorCode::InvalidInput));
+    }
+    Ok(())
 }
 
 #[tauri::command]

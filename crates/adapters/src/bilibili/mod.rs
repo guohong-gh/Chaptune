@@ -9,13 +9,25 @@ use ::url::Url;
 use async_trait::async_trait;
 use chaptune_core::{AppError, AuthCheck, CookieProvider, ResolvedVideo, SecretCookie, Track};
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct AudioStreamDescriptor {
     pub upstream_url: Url,
     pub fallback_urls: Vec<Url>,
     pub headers: http::HeaderMap,
     pub mime_type: String,
     pub expires_at_ms: Option<i64>,
+}
+
+impl std::fmt::Debug for AudioStreamDescriptor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AudioStreamDescriptor")
+            .field("upstream_url", &"<redacted>")
+            .field("fallback_count", &self.fallback_urls.len())
+            .field("header_names", &self.headers.keys().collect::<Vec<_>>())
+            .field("mime_type", &self.mime_type)
+            .field("expires_at_ms", &self.expires_at_ms)
+            .finish()
+    }
 }
 
 #[async_trait]

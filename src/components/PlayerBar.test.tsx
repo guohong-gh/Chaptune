@@ -51,6 +51,31 @@ describe("PlayerBar", () => {
     expect(onToggle).toHaveBeenCalledOnce();
   });
 
+  it("keeps the original title visible when a custom title is set", () => {
+    render(
+      <PlayerBar
+        track={{ ...track, customTitle: "我的开场" }}
+        playing={false}
+        loading={false}
+        positionMs={0}
+        durationMs={65_000}
+        volume={0.8}
+        autoNext
+        hasPrevious={false}
+        hasNext
+        onToggle={vi.fn()}
+        onStop={vi.fn()}
+        onSeek={vi.fn()}
+        onVolume={vi.fn()}
+        onAutoNext={vi.fn()}
+        onPrevious={vi.fn()}
+        onNext={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("我的开场")).toBeInTheDocument();
+    expect(screen.getByText(/原名：开场/)).toBeInTheDocument();
+  });
+
   it("disables playback without a track", () => {
     render(
       <PlayerBar

@@ -5,7 +5,6 @@
 //! silent WAV from an OS-assigned loopback port. The release binary has no
 //! access to this adapter or the loopback proxy registration.
 
-use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex};
 
@@ -20,9 +19,10 @@ use bytes::Bytes;
 use chaptune_adapters::{AudioStreamDescriptor, SourceAdapter};
 use chaptune_core::{
     track_builder::now_ms, AppError, AuthCheck, CookieProvider, CredentialStatus, CredentialStore,
-    ErrorCode, LibraryVideo, MetadataStore, ResolvedVideo, SecretCookie, Settings, Track,
-    TrackStrategy, Video, VideoDetail,
+    ErrorCode, LibraryVideo, MetadataStore, MoveDirection, Playlist, PlaylistDetail, ResolvedVideo,
+    SavedTrack, SecretCookie, Settings, Track, TrackStrategy, Video, VideoDetail,
 };
+use chaptune_storage::SqliteStore;
 use tokio::net::TcpListener;
 use url::Url;
 
@@ -196,6 +196,7 @@ impl SourceAdapter for MockAdapter {
                 page_no: 1,
                 cid: 1,
                 title: format!("Mock Part {}", index + 1),
+                custom_title: None,
                 start_ms: index as i64 * TRACK_DURATION_MS,
                 end_ms: (index as i64 + 1) * TRACK_DURATION_MS,
                 order_index: index as u32,
@@ -245,78 +246,103 @@ impl SourceAdapter for MockAdapter {
     }
 }
 
-#[derive(Default)]
-struct MockState {
-    videos: HashMap<String, VideoDetail>,
-    settings: Settings,
-}
-
 pub struct MockStore {
-    state: Mutex<MockState>,
+    inner: SqliteStore,
 }
 
 impl MockStore {
     pub fn new() -> Self {
         Self {
-            state: Mutex::new(MockState::default()),
+            inner: SqliteStore::open_in_memory().expect("mock in-memory store"),
         }
     }
 }
 
 impl MetadataStore for MockStore {
     fn upsert_resolved(&self, resolved: &ResolvedVideo) -> Result<(), AppError> {
-        self.state.lock().unwrap().videos.insert(
-            resolved.video.id.clone(),
-            VideoDetail {
-                video: resolved.video.clone(),
-                tracks: resolved.tracks.clone(),
-            },
-        );
-        Ok(())
+        self.inner.upsert_resolved(resolved)
     }
 
     fn list_videos(&self) -> Result<Vec<LibraryVideo>, AppError> {
-        Ok(self
-            .state
-            .lock()
-            .unwrap()
-            .videos
-            .values()
-            .map(|detail| LibraryVideo {
-                video: detail.video.clone(),
-                track_count: detail.tracks.len() as u32,
-            })
-            .collect())
+        self.inner.list_videos()
     }
 
     fn get_video(&self, video_id: &str) -> Result<Option<VideoDetail>, AppError> {
-        Ok(self.state.lock().unwrap().videos.get(video_id).cloned())
+        self.inner.get_video(video_id)
     }
 
     fn get_track(&self, track_id: &str) -> Result<Option<Track>, AppError> {
-        Ok(self
-            .state
-            .lock()
-            .unwrap()
-            .videos
-            .values()
-            .flat_map(|detail| detail.tracks.iter())
-            .find(|track| track.id == track_id)
-            .cloned())
+        self.inner.get_track(track_id)
     }
 
     fn get_settings(&self) -> Result<Settings, AppError> {
-        Ok(self.state.lock().unwrap().settings.clone())
+        self.inner.get_settings()
     }
 
     fn set_autoplay_next(&self, enabled: bool) -> Result<Settings, AppError> {
-        let mut state = self.state.lock().unwrap();
-        state.settings.autoplay_next = enabled;
-        Ok(state.settings.clone())
+        self.inner.set_autoplay_next(enabled)
+    }
+
+    fn list_favorites(&self) -> Result<Vec<SavedTrack>, AppError> {
+        self.inner.list_favorites()
+    }
+
+    fn set_favorite(&self, track_id: &str, favorite: bool) -> Result<SavedTrack, AppError> {
+        self.inner.set_favorite(track_id, favorite)
+    }
+
+    fn rename_track(&self, track_id: &str, title: Option<&str>) -> Result<SavedTrack, AppError> {
+        self.inner.rename_track(track_id, title)
+    }
+
+    fn list_playlists(&self) -> Result<Vec<Playlist>, AppError> {
+        self.inner.list_playlists()
+    }
+
+    fn create_playlist(&self, name: &str) -> Result<Playlist, AppError> {
+        self.inner.create_playlist(name)
+    }
+
+    fn rename_playlist(&self, playlist_id: &str, name: &str) -> Result<Playlist, AppError> {
+        self.inner.rename_playlist(playlist_id, name)
+    }
+
+    fn delete_playlist(&self, playlist_id: &str) -> Result<(), AppError> {
+        self.inner.delete_playlist(playlist_id)
+    }
+
+    fn get_playlist(&self, playlist_id: &str) -> Result<PlaylistDetail, AppError> {
+        self.inner.get_playlist(playlist_id)
+    }
+
+    fn add_to_playlist(
+        &self,
+        playlist_id: &str,
+        track_id: &str,
+    ) -> Result<PlaylistDetail, AppError> {
+        self.inner.add_to_playlist(playlist_id, track_id)
+    }
+
+    fn remove_from_playlist(
+        &self,
+        playlist_id: &str,
+        track_id: &str,
+    ) -> Result<PlaylistDetail, AppError> {
+        self.inner.remove_from_playlist(playlist_id, track_id)
+    }
+
+    fn move_playlist_item(
+        &self,
+        playlist_id: &str,
+        track_id: &str,
+        direction: MoveDirection,
+    ) -> Result<PlaylistDetail, AppError> {
+        self.inner
+            .move_playlist_item(playlist_id, track_id, direction)
     }
 
     fn integrity_check(&self) -> Result<(), AppError> {
-        Ok(())
+        self.inner.integrity_check()
     }
 }
 

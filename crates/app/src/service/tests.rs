@@ -6,9 +6,11 @@ use async_trait::async_trait;
 use chaptune_adapters::{AudioStreamDescriptor, SourceAdapter};
 use chaptune_core::{
     track_builder::now_ms, AppError, AuthCheck, AuthStatus, CookieProvider, CredentialStatus,
-    CredentialStore, ErrorCode, LibraryVideo, MetadataStore, ResolvedVideo, SecretCookie, Settings,
-    Track, TrackStrategy, Video, VideoDetail,
+    CredentialStore, ErrorCode, LibraryVideo, MetadataStore, MoveDirection, Playlist,
+    PlaylistDetail, ResolvedVideo, SavedTrack, SecretCookie, Settings, Track, TrackStrategy, Video,
+    VideoDetail,
 };
+use chaptune_storage::SqliteStore;
 use chaptune_stream_proxy::{
     ProxyHandle, ProxyLimits, StreamProxy, UpstreamStatusEvent, UpstreamStatusSink,
 };
@@ -86,6 +88,63 @@ impl MetadataStore for FakeStore {
         let mut state = self.state.lock().unwrap();
         state.settings.autoplay_next = enabled;
         Ok(state.settings.clone())
+    }
+
+    fn list_favorites(&self) -> Result<Vec<SavedTrack>, AppError> {
+        Ok(Vec::new())
+    }
+
+    fn set_favorite(&self, _track_id: &str, _favorite: bool) -> Result<SavedTrack, AppError> {
+        Err(AppError::new(ErrorCode::StorageError))
+    }
+
+    fn rename_track(&self, _track_id: &str, _title: Option<&str>) -> Result<SavedTrack, AppError> {
+        Err(AppError::new(ErrorCode::StorageError))
+    }
+
+    fn list_playlists(&self) -> Result<Vec<Playlist>, AppError> {
+        Ok(Vec::new())
+    }
+
+    fn create_playlist(&self, _name: &str) -> Result<Playlist, AppError> {
+        Err(AppError::new(ErrorCode::StorageError))
+    }
+
+    fn rename_playlist(&self, _playlist_id: &str, _name: &str) -> Result<Playlist, AppError> {
+        Err(AppError::new(ErrorCode::StorageError))
+    }
+
+    fn delete_playlist(&self, _playlist_id: &str) -> Result<(), AppError> {
+        Err(AppError::new(ErrorCode::StorageError))
+    }
+
+    fn get_playlist(&self, _playlist_id: &str) -> Result<PlaylistDetail, AppError> {
+        Err(AppError::new(ErrorCode::StorageError))
+    }
+
+    fn add_to_playlist(
+        &self,
+        _playlist_id: &str,
+        _track_id: &str,
+    ) -> Result<PlaylistDetail, AppError> {
+        Err(AppError::new(ErrorCode::StorageError))
+    }
+
+    fn remove_from_playlist(
+        &self,
+        _playlist_id: &str,
+        _track_id: &str,
+    ) -> Result<PlaylistDetail, AppError> {
+        Err(AppError::new(ErrorCode::StorageError))
+    }
+
+    fn move_playlist_item(
+        &self,
+        _playlist_id: &str,
+        _track_id: &str,
+        _direction: MoveDirection,
+    ) -> Result<PlaylistDetail, AppError> {
+        Err(AppError::new(ErrorCode::StorageError))
     }
 
     fn integrity_check(&self) -> Result<(), AppError> {
@@ -287,6 +346,7 @@ fn sample_resolved() -> ResolvedVideo {
             page_no: 1,
             cid: 100,
             title: "第一段".to_string(),
+            custom_title: None,
             start_ms: 0,
             end_ms: 60_000,
             order_index: 0,
@@ -409,6 +469,54 @@ async fn auth_network_failure_keeps_the_saved_cookie() {
     let check = service.check_auth().await.unwrap();
     assert!(!check.is_login);
     assert_eq!(service.auth_status().unwrap().is_login, Some(false));
+}
+
+#[tokio::test]
+async fn favorites_playlists_and_rename_are_orchestrated() {
+    let adapter = Arc::new(FakeAdapter::new());
+    let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+    let vault = Arc::new(FakeVault::default());
+    let service = AppService::new(adapter, store, vault, None);
+    service.parse_video("BV1TEST").await.unwrap();
+
+    let favorite = service.set_favorite("track-1", true).await.unwrap();
+    assert!(favorite.favorited);
+    assert!(favorite.available);
+    assert_eq!(service.list_favorites().await.unwrap().len(), 1);
+
+    let renamed = service
+        .rename_track("track-1", Some("我的第一段".to_string()))
+        .await
+        .unwrap();
+    assert_eq!(renamed.custom_title.as_deref(), Some("我的第一段"));
+    assert_eq!(
+        service.get_video("video-1").await.unwrap().tracks[0]
+            .custom_title
+            .as_deref(),
+        Some("我的第一段")
+    );
+
+    let playlist = service.create_playlist("通勤").await.unwrap();
+    let detail = service
+        .add_to_playlist(&playlist.id, "track-1")
+        .await
+        .unwrap();
+    assert_eq!(detail.items.len(), 1);
+    assert_eq!(service.list_playlists().await.unwrap()[0].item_count, 1);
+
+    let moved = service
+        .move_playlist_item(&playlist.id, "track-1", MoveDirection::Down)
+        .await
+        .unwrap();
+    assert_eq!(moved.items.len(), 1);
+
+    let removed = service
+        .remove_from_playlist(&playlist.id, "track-1")
+        .await
+        .unwrap();
+    assert!(removed.items.is_empty());
+    service.delete_playlist(&playlist.id).await.unwrap();
+    assert!(service.list_playlists().await.unwrap().is_empty());
 }
 
 #[tokio::test]

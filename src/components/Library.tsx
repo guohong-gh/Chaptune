@@ -17,7 +17,7 @@ export function Library({
   onRefresh,
 }: LibraryProps) {
   return (
-    <aside className="library" aria-labelledby="library-heading">
+    <section className="library" aria-labelledby="library-heading">
       <div className="library__heading">
         <h2 id="library-heading">最近解析</h2>
         <button
@@ -60,6 +60,6 @@ export function Library({
           })}
         </ul>
       )}
-    </aside>
+    </section>
   );
 }

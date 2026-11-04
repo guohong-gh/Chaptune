@@ -1,6 +1,6 @@
 use crate::model::{
-    AuthCheck, AuthStatus, CredentialStatus, LibraryVideo, ResolvedVideo, Settings, Track,
-    VideoDetail,
+    AuthCheck, AuthStatus, CredentialStatus, LibraryVideo, MoveDirection, Playlist, PlaylistDetail,
+    ResolvedVideo, SavedTrack, Settings, Track, VideoDetail,
 };
 use crate::AppError;
 use secrecy::SecretString;
@@ -42,6 +42,30 @@ pub trait MetadataStore: Send + Sync {
     fn get_track(&self, track_id: &str) -> Result<Option<Track>, AppError>;
     fn get_settings(&self) -> Result<Settings, AppError>;
     fn set_autoplay_next(&self, enabled: bool) -> Result<Settings, AppError>;
+    fn list_favorites(&self) -> Result<Vec<SavedTrack>, AppError>;
+    fn set_favorite(&self, track_id: &str, favorite: bool) -> Result<SavedTrack, AppError>;
+    fn rename_track(&self, track_id: &str, title: Option<&str>) -> Result<SavedTrack, AppError>;
+    fn list_playlists(&self) -> Result<Vec<Playlist>, AppError>;
+    fn create_playlist(&self, name: &str) -> Result<Playlist, AppError>;
+    fn rename_playlist(&self, playlist_id: &str, name: &str) -> Result<Playlist, AppError>;
+    fn delete_playlist(&self, playlist_id: &str) -> Result<(), AppError>;
+    fn get_playlist(&self, playlist_id: &str) -> Result<PlaylistDetail, AppError>;
+    fn add_to_playlist(
+        &self,
+        playlist_id: &str,
+        track_id: &str,
+    ) -> Result<PlaylistDetail, AppError>;
+    fn remove_from_playlist(
+        &self,
+        playlist_id: &str,
+        track_id: &str,
+    ) -> Result<PlaylistDetail, AppError>;
+    fn move_playlist_item(
+        &self,
+        playlist_id: &str,
+        track_id: &str,
+        direction: MoveDirection,
+    ) -> Result<PlaylistDetail, AppError>;
     fn integrity_check(&self) -> Result<(), AppError>;
 }
 

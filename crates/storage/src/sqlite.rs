@@ -2,12 +2,13 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use chaptune_core::{
-    AppError, ErrorCode, LibraryVideo, MetadataStore, ResolvedVideo, Settings, Track, Video,
+    ids::playlist_id, AppError, ErrorCode, LibraryVideo, MetadataStore, MoveDirection, Playlist,
+    PlaylistDetail, PlaylistItem, ResolvedVideo, SavedTrack, Settings, Track, TrackStrategy, Video,
     VideoDetail,
 };
 use rusqlite::{params, Connection, OptionalExtension};
 
-const CURRENT_SCHEMA_VERSION: i64 = 1;
+const CURRENT_SCHEMA_VERSION: i64 = 2;
 
 pub struct SqliteStore {
     conn: Mutex<Connection>,
@@ -45,7 +46,7 @@ impl SqliteStore {
             .conn
             .lock()
             .map_err(|_| storage_error("lock poisoned"))?;
-        let version: i64 = conn
+        let mut version: i64 = conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .map_err(storage_error)?;
         if version > CURRENT_SCHEMA_VERSION {
@@ -99,6 +100,50 @@ impl SqliteStore {
                  VALUES ('autoplay_next', 'true', ?1)
                  ON CONFLICT(key) DO NOTHING",
                 params![now_ms()],
+            )
+            .map_err(storage_error)?;
+            tx.commit().map_err(storage_error)?;
+            version = 1;
+        }
+        if version < 2 {
+            let tx = conn.transaction().map_err(storage_error)?;
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS saved_tracks (
+                    track_id          TEXT    PRIMARY KEY NOT NULL,
+                    video_id          TEXT    NOT NULL,
+                    source_video_id   TEXT    NOT NULL,
+                    video_title       TEXT    NOT NULL,
+                    page_no           INTEGER NOT NULL CHECK (page_no >= 1),
+                    cid               INTEGER NOT NULL,
+                    title             TEXT    NOT NULL,
+                    custom_title      TEXT,
+                    start_ms          INTEGER NOT NULL CHECK (start_ms >= 0),
+                    end_ms            INTEGER NOT NULL CHECK (end_ms > start_ms),
+                    order_index       INTEGER NOT NULL CHECK (order_index >= 0),
+                    strategy          TEXT    NOT NULL CHECK (strategy IN ('chapter', 'page', 'single')),
+                    favorited_at_ms   INTEGER,
+                    created_at_ms     INTEGER NOT NULL,
+                    updated_at_ms     INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_saved_tracks_favorite
+                    ON saved_tracks (favorited_at_ms DESC);
+                CREATE TABLE IF NOT EXISTS playlists (
+                    id               TEXT    PRIMARY KEY NOT NULL,
+                    name             TEXT    NOT NULL,
+                    created_at_ms    INTEGER NOT NULL,
+                    updated_at_ms    INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS playlist_items (
+                    playlist_id      TEXT    NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+                    track_id         TEXT    NOT NULL REFERENCES saved_tracks(track_id)
+                                             ON UPDATE CASCADE ON DELETE CASCADE,
+                    position         INTEGER NOT NULL CHECK (position >= 0),
+                    added_at_ms      INTEGER NOT NULL,
+                    PRIMARY KEY (playlist_id, track_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_playlist_items_order
+                    ON playlist_items (playlist_id, position, added_at_ms);
+                PRAGMA user_version = 2;",
             )
             .map_err(storage_error)?;
             tx.commit().map_err(storage_error)?;
@@ -182,6 +227,8 @@ impl MetadataStore for SqliteStore {
             .map_err(storage_error)?;
         }
 
+        reconcile_saved_tracks(&tx, resolved, now)?;
+
         tx.commit().map_err(storage_error)?;
         Ok(())
     }
@@ -249,9 +296,12 @@ impl MetadataStore for SqliteStore {
         };
         let mut stmt = conn
             .prepare(
-                "SELECT id, video_id, source_video_id, page_no, cid, title,
-                        start_ms, end_ms, order_index, strategy
-                 FROM tracks WHERE video_id = ?1 ORDER BY order_index ASC",
+                "SELECT t.id, t.video_id, t.source_video_id, t.page_no, t.cid, t.title,
+                        st.custom_title, t.start_ms, t.end_ms, t.order_index, t.strategy
+                 FROM tracks t
+                 LEFT JOIN saved_tracks st ON st.track_id = t.id
+                 WHERE t.video_id = ?1
+                 ORDER BY t.order_index ASC",
             )
             .map_err(storage_error)?;
         let tracks = stmt
@@ -268,9 +318,11 @@ impl MetadataStore for SqliteStore {
             .lock()
             .map_err(|_| storage_error("lock poisoned"))?;
         conn.query_row(
-            "SELECT id, video_id, source_video_id, page_no, cid, title,
-                    start_ms, end_ms, order_index, strategy
-             FROM tracks WHERE id = ?1",
+            "SELECT t.id, t.video_id, t.source_video_id, t.page_no, t.cid, t.title,
+                    st.custom_title, t.start_ms, t.end_ms, t.order_index, t.strategy
+             FROM tracks t
+             LEFT JOIN saved_tracks st ON st.track_id = t.id
+             WHERE t.id = ?1",
             params![track_id],
             map_track,
         )
@@ -313,6 +365,323 @@ impl MetadataStore for SqliteStore {
         })
     }
 
+    fn list_favorites(&self) -> Result<Vec<SavedTrack>, AppError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| storage_error("lock poisoned"))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT st.track_id, st.video_id, st.source_video_id, st.video_title,
+                        st.page_no, st.cid, st.title, st.custom_title, st.start_ms,
+                        st.end_ms, st.order_index, st.strategy,
+                        st.favorited_at_ms IS NOT NULL,
+                        EXISTS (SELECT 1 FROM tracks t WHERE t.id = st.track_id),
+                        st.created_at_ms, st.updated_at_ms
+                 FROM saved_tracks st
+                 WHERE st.favorited_at_ms IS NOT NULL
+                 ORDER BY st.favorited_at_ms DESC, st.updated_at_ms DESC",
+            )
+            .map_err(storage_error)?;
+        let rows = stmt.query_map([], map_saved_track).map_err(storage_error)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(storage_error)
+    }
+
+    fn set_favorite(&self, track_id: &str, favorite: bool) -> Result<SavedTrack, AppError> {
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| storage_error("lock poisoned"))?;
+        let tx = conn.transaction().map_err(storage_error)?;
+        let now = now_ms();
+        if favorite {
+            ensure_saved_track(&tx, track_id, now)?;
+        }
+        let changed = tx
+            .execute(
+                "UPDATE saved_tracks
+                 SET favorited_at_ms = ?1, updated_at_ms = ?2
+                 WHERE track_id = ?3",
+                params![if favorite { Some(now) } else { None }, now, track_id],
+            )
+            .map_err(storage_error)?;
+        if changed == 0 {
+            return Err(AppError::new(ErrorCode::VideoNotFound));
+        }
+        let saved = load_saved_track(&tx, track_id)?
+            .ok_or_else(|| AppError::new(ErrorCode::VideoNotFound))?;
+        tx.commit().map_err(storage_error)?;
+        Ok(saved)
+    }
+
+    fn rename_track(&self, track_id: &str, title: Option<&str>) -> Result<SavedTrack, AppError> {
+        let custom = match title {
+            Some(value) => {
+                let value = value.trim();
+                if value.is_empty() {
+                    return Err(
+                        AppError::new(ErrorCode::InvalidInput).with_message("音频名称不能只有空白")
+                    );
+                }
+                if value.chars().count() > 120 {
+                    return Err(AppError::new(ErrorCode::InvalidInput)
+                        .with_message("音频名称不能超过 120 个字符"));
+                }
+                Some(value)
+            }
+            None => None,
+        };
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| storage_error("lock poisoned"))?;
+        let tx = conn.transaction().map_err(storage_error)?;
+        let now = now_ms();
+        ensure_saved_track(&tx, track_id, now)?;
+        tx.execute(
+            "UPDATE saved_tracks
+             SET custom_title = ?1, updated_at_ms = ?2
+             WHERE track_id = ?3",
+            params![custom, now, track_id],
+        )
+        .map_err(storage_error)?;
+        let saved = load_saved_track(&tx, track_id)?
+            .ok_or_else(|| AppError::new(ErrorCode::VideoNotFound))?;
+        tx.commit().map_err(storage_error)?;
+        Ok(saved)
+    }
+
+    fn list_playlists(&self) -> Result<Vec<Playlist>, AppError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| storage_error("lock poisoned"))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT p.id, p.name, COUNT(pi.track_id), p.created_at_ms, p.updated_at_ms
+                 FROM playlists p
+                 LEFT JOIN playlist_items pi ON pi.playlist_id = p.id
+                 GROUP BY p.id
+                 ORDER BY p.updated_at_ms DESC, p.created_at_ms DESC",
+            )
+            .map_err(storage_error)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(Playlist {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    item_count: row.get::<_, i64>(2)? as u32,
+                    created_at_ms: row.get(3)?,
+                    updated_at_ms: row.get(4)?,
+                })
+            })
+            .map_err(storage_error)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(storage_error)
+    }
+
+    fn create_playlist(&self, name: &str) -> Result<Playlist, AppError> {
+        let name = validate_playlist_name(name)?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| storage_error("lock poisoned"))?;
+        let now = now_ms();
+        let id = playlist_id();
+        conn.execute(
+            "INSERT INTO playlists (id, name, created_at_ms, updated_at_ms)
+             VALUES (?1, ?2, ?3, ?3)",
+            params![id, name, now],
+        )
+        .map_err(storage_error)?;
+        Ok(Playlist {
+            id,
+            name,
+            item_count: 0,
+            created_at_ms: now,
+            updated_at_ms: now,
+        })
+    }
+
+    fn rename_playlist(&self, playlist_id: &str, name: &str) -> Result<Playlist, AppError> {
+        let name = validate_playlist_name(name)?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| storage_error("lock poisoned"))?;
+        let changed = conn
+            .execute(
+                "UPDATE playlists SET name = ?1, updated_at_ms = ?2 WHERE id = ?3",
+                params![name, now_ms(), playlist_id],
+            )
+            .map_err(storage_error)?;
+        if changed == 0 {
+            return Err(playlist_not_found());
+        }
+        load_playlist(&conn, playlist_id)
+    }
+
+    fn delete_playlist(&self, playlist_id: &str) -> Result<(), AppError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| storage_error("lock poisoned"))?;
+        let changed = conn
+            .execute("DELETE FROM playlists WHERE id = ?1", params![playlist_id])
+            .map_err(storage_error)?;
+        if changed == 0 {
+            return Err(playlist_not_found());
+        }
+        Ok(())
+    }
+
+    fn get_playlist(&self, playlist_id: &str) -> Result<PlaylistDetail, AppError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| storage_error("lock poisoned"))?;
+        load_playlist_detail(&conn, playlist_id)
+    }
+
+    fn add_to_playlist(
+        &self,
+        playlist_id: &str,
+        track_id: &str,
+    ) -> Result<PlaylistDetail, AppError> {
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| storage_error("lock poisoned"))?;
+        let tx = conn.transaction().map_err(storage_error)?;
+        let now = now_ms();
+        load_playlist(&tx, playlist_id)?;
+        ensure_saved_track(&tx, track_id, now)?;
+        let position: i64 = tx
+            .query_row(
+                "SELECT COALESCE(MAX(position) + 1, 0)
+                 FROM playlist_items WHERE playlist_id = ?1",
+                params![playlist_id],
+                |row| row.get(0),
+            )
+            .map_err(storage_error)?;
+        let inserted = tx
+            .execute(
+                "INSERT OR IGNORE INTO playlist_items
+                    (playlist_id, track_id, position, added_at_ms)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![playlist_id, track_id, position, now],
+            )
+            .map_err(storage_error)?;
+        if inserted > 0 {
+            tx.execute(
+                "UPDATE playlists SET updated_at_ms = ?1 WHERE id = ?2",
+                params![now, playlist_id],
+            )
+            .map_err(storage_error)?;
+        }
+        let detail = load_playlist_detail(&tx, playlist_id)?;
+        tx.commit().map_err(storage_error)?;
+        Ok(detail)
+    }
+
+    fn remove_from_playlist(
+        &self,
+        playlist_id: &str,
+        track_id: &str,
+    ) -> Result<PlaylistDetail, AppError> {
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| storage_error("lock poisoned"))?;
+        let tx = conn.transaction().map_err(storage_error)?;
+        load_playlist(&tx, playlist_id)?;
+        let removed = tx
+            .execute(
+                "DELETE FROM playlist_items
+                 WHERE playlist_id = ?1 AND track_id = ?2",
+                params![playlist_id, track_id],
+            )
+            .map_err(storage_error)?;
+        if removed > 0 {
+            tx.execute(
+                "UPDATE playlists SET updated_at_ms = ?1 WHERE id = ?2",
+                params![now_ms(), playlist_id],
+            )
+            .map_err(storage_error)?;
+        }
+        let detail = load_playlist_detail(&tx, playlist_id)?;
+        tx.commit().map_err(storage_error)?;
+        Ok(detail)
+    }
+
+    fn move_playlist_item(
+        &self,
+        playlist_id: &str,
+        track_id: &str,
+        direction: MoveDirection,
+    ) -> Result<PlaylistDetail, AppError> {
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| storage_error("lock poisoned"))?;
+        let tx = conn.transaction().map_err(storage_error)?;
+        load_playlist(&tx, playlist_id)?;
+        let current: Option<i64> = tx
+            .query_row(
+                "SELECT position FROM playlist_items
+                 WHERE playlist_id = ?1 AND track_id = ?2",
+                params![playlist_id, track_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(storage_error)?;
+        if let Some(current) = current {
+            let neighbor: Option<(String, i64)> = match direction {
+                MoveDirection::Up => tx
+                    .query_row(
+                        "SELECT track_id, position FROM playlist_items
+                         WHERE playlist_id = ?1 AND position < ?2
+                         ORDER BY position DESC, added_at_ms ASC LIMIT 1",
+                        params![playlist_id, current],
+                        |row| Ok((row.get(0)?, row.get(1)?)),
+                    )
+                    .optional()
+                    .map_err(storage_error)?,
+                MoveDirection::Down => tx
+                    .query_row(
+                        "SELECT track_id, position FROM playlist_items
+                         WHERE playlist_id = ?1 AND position > ?2
+                         ORDER BY position ASC, added_at_ms ASC LIMIT 1",
+                        params![playlist_id, current],
+                        |row| Ok((row.get(0)?, row.get(1)?)),
+                    )
+                    .optional()
+                    .map_err(storage_error)?,
+            };
+            if let Some((neighbor_id, neighbor_position)) = neighbor {
+                tx.execute(
+                    "UPDATE playlist_items SET position = ?1
+                     WHERE playlist_id = ?2 AND track_id = ?3",
+                    params![neighbor_position, playlist_id, track_id],
+                )
+                .map_err(storage_error)?;
+                tx.execute(
+                    "UPDATE playlist_items SET position = ?1
+                     WHERE playlist_id = ?2 AND track_id = ?3",
+                    params![current, playlist_id, neighbor_id],
+                )
+                .map_err(storage_error)?;
+                tx.execute(
+                    "UPDATE playlists SET updated_at_ms = ?1 WHERE id = ?2",
+                    params![now_ms(), playlist_id],
+                )
+                .map_err(storage_error)?;
+            }
+        }
+        let detail = load_playlist_detail(&tx, playlist_id)?;
+        tx.commit().map_err(storage_error)?;
+        Ok(detail)
+    }
+
     fn integrity_check(&self) -> Result<(), AppError> {
         let conn = self
             .conn
@@ -346,13 +715,7 @@ impl MetadataStore for SqliteStore {
 }
 
 fn map_track(row: &rusqlite::Row<'_>) -> rusqlite::Result<Track> {
-    let strategy: String = row.get(9)?;
-    let strategy = match strategy.as_str() {
-        "chapter" => chaptune_core::TrackStrategy::Chapter,
-        "page" => chaptune_core::TrackStrategy::Page,
-        "single" => chaptune_core::TrackStrategy::Single,
-        _ => chaptune_core::TrackStrategy::Single,
-    };
+    let strategy: String = row.get(10)?;
     Ok(Track {
         id: row.get(0)?,
         video_id: row.get(1)?,
@@ -360,11 +723,276 @@ fn map_track(row: &rusqlite::Row<'_>) -> rusqlite::Result<Track> {
         page_no: row.get(3)?,
         cid: row.get(4)?,
         title: row.get(5)?,
-        start_ms: row.get(6)?,
-        end_ms: row.get(7)?,
-        order_index: row.get(8)?,
-        strategy,
+        custom_title: row.get(6)?,
+        start_ms: row.get(7)?,
+        end_ms: row.get(8)?,
+        order_index: row.get(9)?,
+        strategy: parse_strategy(&strategy),
     })
+}
+
+fn parse_strategy(value: &str) -> TrackStrategy {
+    match value {
+        "chapter" => TrackStrategy::Chapter,
+        "page" => TrackStrategy::Page,
+        _ => TrackStrategy::Single,
+    }
+}
+
+fn map_saved_track(row: &rusqlite::Row<'_>) -> rusqlite::Result<SavedTrack> {
+    let strategy: String = row.get(11)?;
+    Ok(SavedTrack {
+        track_id: row.get(0)?,
+        video_id: row.get(1)?,
+        source_video_id: row.get(2)?,
+        video_title: row.get(3)?,
+        page_no: row.get(4)?,
+        cid: row.get(5)?,
+        title: row.get(6)?,
+        custom_title: row.get(7)?,
+        start_ms: row.get(8)?,
+        end_ms: row.get(9)?,
+        order_index: row.get(10)?,
+        strategy: parse_strategy(&strategy),
+        favorited: row.get::<_, i64>(12)? != 0,
+        available: row.get::<_, i64>(13)? != 0,
+        created_at_ms: row.get(14)?,
+        updated_at_ms: row.get(15)?,
+    })
+}
+
+fn load_saved_track(conn: &Connection, track_id: &str) -> Result<Option<SavedTrack>, AppError> {
+    conn.query_row(
+        "SELECT st.track_id, st.video_id, st.source_video_id, st.video_title,
+                st.page_no, st.cid, st.title, st.custom_title, st.start_ms,
+                st.end_ms, st.order_index, st.strategy,
+                st.favorited_at_ms IS NOT NULL,
+                EXISTS (SELECT 1 FROM tracks t WHERE t.id = st.track_id),
+                st.created_at_ms, st.updated_at_ms
+         FROM saved_tracks st WHERE st.track_id = ?1",
+        params![track_id],
+        map_saved_track,
+    )
+    .optional()
+    .map_err(storage_error)
+}
+
+fn ensure_saved_track(conn: &Connection, track_id: &str, now: i64) -> Result<SavedTrack, AppError> {
+    let track = conn
+        .query_row(
+            "SELECT id, video_id, source_video_id, page_no, cid, title, NULL,
+                    start_ms, end_ms, order_index, strategy
+             FROM tracks WHERE id = ?1",
+            params![track_id],
+            map_track,
+        )
+        .optional()
+        .map_err(storage_error)?;
+    let Some(track) = track else {
+        return Err(
+            AppError::new(ErrorCode::VideoNotFound).with_message("音频分段不存在，请重新解析")
+        );
+    };
+    let video_title: String = conn
+        .query_row(
+            "SELECT title FROM videos WHERE id = ?1",
+            params![track.video_id],
+            |row| row.get(0),
+        )
+        .map_err(storage_error)?;
+    conn.execute(
+        "INSERT INTO saved_tracks
+            (track_id, video_id, source_video_id, video_title, page_no, cid,
+             title, custom_title, start_ms, end_ms, order_index, strategy,
+             favorited_at_ms, created_at_ms, updated_at_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9, ?10, ?11,
+                 NULL, ?12, ?12)
+         ON CONFLICT(track_id) DO UPDATE SET
+            video_id = excluded.video_id,
+            source_video_id = excluded.source_video_id,
+            video_title = excluded.video_title,
+            page_no = excluded.page_no,
+            cid = excluded.cid,
+            title = excluded.title,
+            start_ms = excluded.start_ms,
+            end_ms = excluded.end_ms,
+            order_index = excluded.order_index,
+            strategy = excluded.strategy,
+            updated_at_ms = excluded.updated_at_ms",
+        params![
+            track.id,
+            track.video_id,
+            track.source_video_id,
+            video_title,
+            track.page_no,
+            track.cid,
+            track.title,
+            track.start_ms,
+            track.end_ms,
+            track.order_index,
+            track.strategy.as_str(),
+            now,
+        ],
+    )
+    .map_err(storage_error)?;
+    load_saved_track(conn, track_id)?.ok_or_else(|| AppError::new(ErrorCode::StorageError))
+}
+
+fn load_playlist(conn: &Connection, playlist_id: &str) -> Result<Playlist, AppError> {
+    conn.query_row(
+        "SELECT p.id, p.name,
+                (SELECT COUNT(*) FROM playlist_items pi WHERE pi.playlist_id = p.id),
+                p.created_at_ms, p.updated_at_ms
+         FROM playlists p WHERE p.id = ?1",
+        params![playlist_id],
+        |row| {
+            Ok(Playlist {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                item_count: row.get::<_, i64>(2)? as u32,
+                created_at_ms: row.get(3)?,
+                updated_at_ms: row.get(4)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(storage_error)?
+    .ok_or_else(playlist_not_found)
+}
+
+fn load_playlist_items(
+    conn: &Connection,
+    playlist_id: &str,
+) -> Result<Vec<PlaylistItem>, AppError> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT st.track_id, st.video_id, st.source_video_id, st.video_title,
+                    st.page_no, st.cid, st.title, st.custom_title, st.start_ms,
+                    st.end_ms, st.order_index, st.strategy,
+                    st.favorited_at_ms IS NOT NULL,
+                    EXISTS (SELECT 1 FROM tracks t WHERE t.id = st.track_id),
+                    st.created_at_ms, st.updated_at_ms, pi.position
+             FROM playlist_items pi
+             JOIN saved_tracks st ON st.track_id = pi.track_id
+             WHERE pi.playlist_id = ?1
+             ORDER BY pi.position ASC, pi.added_at_ms ASC",
+        )
+        .map_err(storage_error)?;
+    let rows = stmt
+        .query_map(params![playlist_id], |row| {
+            let track = map_saved_track(row)?;
+            let position: i64 = row.get(16)?;
+            Ok(PlaylistItem {
+                track,
+                position: position as u32,
+            })
+        })
+        .map_err(storage_error)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(storage_error)
+}
+
+fn load_playlist_detail(conn: &Connection, playlist_id: &str) -> Result<PlaylistDetail, AppError> {
+    let playlist = load_playlist(conn, playlist_id)?;
+    let items = load_playlist_items(conn, playlist_id)?;
+    Ok(PlaylistDetail {
+        playlist: Playlist {
+            item_count: items.len() as u32,
+            ..playlist
+        },
+        items,
+    })
+}
+
+fn validate_playlist_name(name: &str) -> Result<String, AppError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(AppError::new(ErrorCode::InvalidInput).with_message("歌单名称不能为空"));
+    }
+    if name.chars().count() > 80 {
+        return Err(
+            AppError::new(ErrorCode::InvalidInput).with_message("歌单名称不能超过 80 个字符")
+        );
+    }
+    Ok(name.to_string())
+}
+
+fn playlist_not_found() -> AppError {
+    AppError::new(ErrorCode::PlaylistNotFound)
+}
+
+fn reconcile_saved_tracks(
+    conn: &Connection,
+    resolved: &ResolvedVideo,
+    now: i64,
+) -> Result<(), AppError> {
+    let saved = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT track_id, cid, start_ms, strategy
+                 FROM saved_tracks WHERE source_video_id = ?1",
+            )
+            .map_err(storage_error)?;
+        let rows = stmt
+            .query_map(params![resolved.video.source_video_id], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, String>(3)?,
+                ))
+            })
+            .map_err(storage_error)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(storage_error)?
+    };
+
+    for (old_id, cid, start_ms, strategy) in saved {
+        if resolved.tracks.iter().any(|track| track.id == old_id) {
+            continue;
+        }
+        let Some(replacement) = resolved.tracks.iter().find(|track| {
+            track.cid == cid
+                && track.start_ms == start_ms
+                && track.strategy.as_str() == strategy.as_str()
+        }) else {
+            continue;
+        };
+        let target_exists = conn
+            .query_row(
+                "SELECT 1 FROM saved_tracks WHERE track_id = ?1",
+                params![replacement.id],
+                |_| Ok(()),
+            )
+            .optional()
+            .map_err(storage_error)?
+            .is_some();
+        if target_exists {
+            continue;
+        }
+        conn.execute(
+            "UPDATE saved_tracks
+             SET track_id = ?1, video_id = ?2, source_video_id = ?3,
+                 video_title = ?4, page_no = ?5, title = ?6,
+                 start_ms = ?7, end_ms = ?8, order_index = ?9,
+                 strategy = ?10, updated_at_ms = ?11
+             WHERE track_id = ?12",
+            params![
+                replacement.id,
+                replacement.video_id,
+                replacement.source_video_id,
+                resolved.video.title,
+                replacement.page_no,
+                replacement.title,
+                replacement.start_ms,
+                replacement.end_ms,
+                replacement.order_index,
+                replacement.strategy.as_str(),
+                now,
+                old_id,
+            ],
+        )
+        .map_err(storage_error)?;
+    }
+    Ok(())
 }
 
 fn storage_error(error: impl std::fmt::Display) -> AppError {
