@@ -11,6 +11,7 @@ export default tseslint.config(
       "target/**",
       "src-tauri/**",
       "spikes/**",
+      ".trae/**",
     ],
   },
   js.configs.recommended,

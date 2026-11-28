@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub enum ErrorCode {
     InvalidUrl,
     UnsupportedUrl,
+    SourceUnsupported,
     VideoNotFound,
     AccessDenied,
     AuthRequired,
@@ -33,6 +34,7 @@ impl ErrorCode {
         match self {
             Self::InvalidUrl => "请输入包含 BV 号的 Bilibili 视频链接",
             Self::UnsupportedUrl => "请使用包含 BV 号的完整链接",
+            Self::SourceUnsupported => "当前内容来源不支持该功能",
             Self::VideoNotFound => "视频不存在或链接有误",
             Self::AccessDenied => "无权访问该内容，请确认账号权限",
             Self::AuthRequired => "该内容需要登录，请导入 Cookie",
@@ -113,6 +115,7 @@ mod tests {
         let codes = [
             ErrorCode::InvalidUrl,
             ErrorCode::UnsupportedUrl,
+            ErrorCode::SourceUnsupported,
             ErrorCode::VideoNotFound,
             ErrorCode::AccessDenied,
             ErrorCode::AuthRequired,

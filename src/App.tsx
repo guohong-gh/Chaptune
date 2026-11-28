@@ -1,25 +1,40 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { AccountView } from "./components/AccountView";
 import { AddToPlaylistDialog } from "./components/AddToPlaylistDialog";
-import { AuthPanel } from "./components/AuthPanel";
+import { CloseDialog } from "./components/CloseDialog";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { FavoritesView } from "./components/FavoritesView";
+import { FeedView, type FeedMode } from "./components/FeedView";
 import { Header } from "./components/Header";
 import { PlayerBar } from "./components/PlayerBar";
 import { PlaylistIndex } from "./components/PlaylistIndex";
 import { PlaylistView } from "./components/PlaylistView";
 import { RenameDialog } from "./components/RenameDialog";
+import { ResourceDashboard } from "./components/ResourceDashboard";
 import { Sidebar } from "./components/Sidebar";
 import { TrackList } from "./components/TrackList";
-import { commands, listenStreamErrors, toAppError } from "./lib/api";
+import {
+  commands,
+  listenCloseRequests,
+  listenStreamErrors,
+  listenTopChanges,
+  toAppError,
+} from "./lib/api";
+import { deriveAccountLoginState } from "./lib/account";
 import { clamp, strategySummary } from "./lib/format";
+import { isPlaybackRate, type PlaybackRate } from "./lib/playback";
 import { displayTitle, savedTrackToTrack } from "./lib/tracks";
 import type {
+  AccountProfile,
   AppError,
   AppView,
   AuthStatus,
+  CloseAction,
+  FeedPlayMeta,
   LibraryVideo,
   MoveDirection,
+  PlaybackResume,
   PlaybackSource,
   Playlist,
   PlaylistDetail,
@@ -39,6 +54,26 @@ type Busy =
   | "playlist"
   | null;
 type PlaybackPhase = "idle" | "loading" | "playing" | "paused" | "error";
+
+/** 续播时把「整条视频的秒数」映射回某个章节/分P 段。 */
+function pickResumeTrack(tracks: Track[], resume: PlaybackResume): Track | null {
+  const samePage = tracks.filter((track) => track.pageNo === resume.pageNo);
+  const containing = samePage.find(
+    (track) => resume.positionMs >= track.startMs && resume.positionMs < track.endMs,
+  );
+  if (containing) {
+    return containing;
+  }
+  if (samePage.length > 0) {
+    return samePage[0];
+  }
+  return (
+    tracks.find(
+      (track) =>
+        resume.positionMs >= track.startMs && resume.positionMs < track.endMs,
+    ) ?? null
+  );
+}
 
 type DialogState =
   | {
@@ -65,6 +100,90 @@ const STREAM_MESSAGES: Record<string, string> = {
   NETWORK_ERROR: "音频流连接中断，请重试",
 };
 
+const ALWAYS_ON_TOP_PREF = "chaptune.alwaysOnTop";
+const SHOW_COVERS_PREF = "chaptune.showCovers";
+const CLOSE_ACTION_PREF = "chaptune.closeAction";
+const PLAYBACK_RATE_PREF = "chaptune.playbackRate";
+const PLAYBACK_TRACE_KEY = "chaptune.playbackTrace";
+
+/** 最近的播放事件（最多 40 条），用于复现“突然暂停”时定位触发来源。 */
+function tracePlayback(event: string, currentTime: number | null): void {
+  try {
+    const raw = window.localStorage.getItem(PLAYBACK_TRACE_KEY);
+    const list = raw ? (JSON.parse(raw) as Array<Record<string, unknown>>) : [];
+    list.push({ at: Date.now(), event, t: currentTime });
+    window.localStorage.setItem(
+      PLAYBACK_TRACE_KEY,
+      JSON.stringify(list.slice(-40)),
+    );
+  } catch {
+    // 诊断记录失败不影响播放。
+  }
+}
+
+/** 界面偏好只放 localStorage：既不进 SQLite，也不参与发布门禁。 */
+function readBoolPref(key: string, fallback: boolean): boolean {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === "1") {
+      return true;
+    }
+    if (raw === "0") {
+      return false;
+    }
+  } catch {
+    // localStorage 不可用时用默认值。
+  }
+  return fallback;
+}
+
+function writeBoolPref(key: string, value: boolean): void {
+  try {
+    window.localStorage.setItem(key, value ? "1" : "0");
+  } catch {
+    // 记录偏好失败不影响主流程。
+  }
+}
+
+/** 关闭动作只认 tray / quit；没有记录时返回 null，表示每次都弹确认。 */
+function readCloseAction(): CloseAction | null {
+  try {
+    const raw = window.localStorage.getItem(CLOSE_ACTION_PREF);
+    return raw === "tray" || raw === "quit" ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCloseAction(action: CloseAction): void {
+  try {
+    window.localStorage.setItem(CLOSE_ACTION_PREF, action);
+  } catch {
+    // 记不住就退回每次确认。
+  }
+}
+
+function readPlaybackRate(): PlaybackRate {
+  try {
+    const raw = window.localStorage.getItem(PLAYBACK_RATE_PREF);
+    const value = raw ? Number(raw) : Number.NaN;
+    if (Number.isFinite(value) && isPlaybackRate(value)) {
+      return value;
+    }
+  } catch {
+    // localStorage 不可用时用 1 倍速。
+  }
+  return 1;
+}
+
+function writePlaybackRate(rate: PlaybackRate): void {
+  try {
+    window.localStorage.setItem(PLAYBACK_RATE_PREF, String(rate));
+  } catch {
+    // 记录偏好失败不影响播放。
+  }
+}
+
 function streamError(code: string): AppError {
   return {
     code,
@@ -80,6 +199,8 @@ export default function App() {
   const [library, setLibrary] = useState<LibraryVideo[]>([]);
   const [settings, setSettings] = useState<Settings>({ autoplayNext: true });
   const [auth, setAuth] = useState<AuthStatus | null>(null);
+  const [profile, setProfile] = useState<AccountProfile | null>(null);
+  const accountLogin = deriveAccountLoginState(auth, profile);
   const [resolved, setResolved] = useState<ResolvedVideo | null>(null);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const [input, setInput] = useState("");
@@ -97,10 +218,19 @@ export default function App() {
   );
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [dialogBusy, setDialogBusy] = useState(false);
+  const [alwaysOnTop, setAlwaysOnTop] = useState(() =>
+    readBoolPref(ALWAYS_ON_TOP_PREF, true),
+  );
+  const [showCovers, setShowCovers] = useState(() =>
+    readBoolPref(SHOW_COVERS_PREF, true),
+  );
+  const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(readPlaybackRate);
+  const [closePrompt, setClosePrompt] = useState(false);
 
   const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [source, setSource] = useState<PlaybackSource | null>(null);
   const [phase, setPhase] = useState<PlaybackPhase>("idle");
+  const [buffering, setBuffering] = useState(false);
   const [positionMs, setPositionMs] = useState(0);
   const [durationMs, setDurationMs] = useState(0);
   const [volume, setVolume] = useState(0.8);
@@ -108,15 +238,23 @@ export default function App() {
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const sourceRef = useRef<PlaybackSource | null>(null);
+  const phaseRef = useRef<PlaybackPhase>("idle");
+  const rateRef = useRef<PlaybackRate>(playbackRate);
   const currentTrackRef = useRef<Track | null>(null);
+  const videoDurationsRef = useRef<Record<string, number>>({});
+  const videoTitlesRef = useRef<Record<string, string>>({});
+  const feedMetaRef = useRef<Record<string, FeedPlayMeta>>({});
   const queueRef = useRef<Track[]>([]);
   const autoNextRef = useRef(true);
   const playRequestRef = useRef(0);
+  const feedPlayRequestRef = useRef(0);
+  const profileRequestRef = useRef(0);
   const pendingSeekRef = useRef(0);
   const playTrackRef = useRef<
     (track: Track, seekMs?: number, nextQueue?: Track[]) => void
   >(() => {});
   const stopPlaybackRef = useRef<() => void>(() => {});
+  const watchSyncStartedRef = useRef(false);
 
   useEffect(() => {
     queueRef.current = queue;
@@ -125,6 +263,22 @@ export default function App() {
   useEffect(() => {
     currentTrackRef.current = currentTrack;
   }, [currentTrack]);
+
+  // 进度上报需要整条视频的总时长，章节分段只知道自己那一段。
+  useEffect(() => {
+    const durations: Record<string, number> = {};
+    const titles: Record<string, string> = {};
+    for (const item of library) {
+      durations[item.video.sourceVideoId] = item.video.durationMs;
+      titles[item.video.sourceVideoId] = item.video.title;
+    }
+    if (resolved) {
+      durations[resolved.video.sourceVideoId] = resolved.video.durationMs;
+      titles[resolved.video.sourceVideoId] = resolved.video.title;
+    }
+    videoDurationsRef.current = durations;
+    videoTitlesRef.current = titles;
+  }, [library, resolved]);
 
   useEffect(() => {
     autoNextRef.current = settings.autoplayNext;
@@ -135,6 +289,73 @@ export default function App() {
       audioRef.current.volume = volume;
     }
   }, [volume]);
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.defaultPlaybackRate = playbackRate;
+      audioRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate]);
+
+  useEffect(() => {
+    rateRef.current = playbackRate;
+  }, [playbackRate]);
+
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  // 诊断：WebView2 遮挡/页面冻结会把媒体管线挂起，且不触发任何媒体事件，
+  // 表现为“播放中自动暂停”。把页面可见性与生命周期记进 playbackTrace，
+  // 下次复现时可直接判定是否走了这条路径。
+  useEffect(() => {
+    const at = () => audioRef.current?.currentTime ?? null;
+    const onVisibility = () =>
+      tracePlayback(`visibility-${document.visibilityState}`, at());
+    const onFreeze = () => tracePlayback("page-freeze", at());
+    const onResume = () => tracePlayback("page-resume", at());
+    const onPageHide = () => tracePlayback("pagehide", at());
+    document.addEventListener("visibilitychange", onVisibility);
+    const lifecycle = document as EventTarget;
+    lifecycle.addEventListener("freeze", onFreeze);
+    lifecycle.addEventListener("resume", onResume);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      lifecycle.removeEventListener("freeze", onFreeze);
+      lifecycle.removeEventListener("resume", onResume);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, []);
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void listenCloseRequests(() => {
+      const action = readCloseAction();
+      if (action === "quit") {
+        void commands.quitApp();
+        return;
+      }
+      if (action === "tray") {
+        void commands.hideMainWindow();
+        return;
+      }
+      setClosePrompt(true);
+    }).then((stop) => {
+      if (disposed) {
+        stop();
+      } else {
+        unlisten = stop;
+      }
+    }).catch(() => {
+      // 监听失败时保留窗口默认关闭兜底，避免未处理 Promise rejection。
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -165,6 +386,21 @@ export default function App() {
         setAuth(authStatus);
         setFavorites(loadedFavorites);
         setPlaylists(loadedPlaylists);
+        const profileRequest = ++profileRequestRef.current;
+        void commands
+          .getAccountProfile()
+          .then((loadedProfile) => {
+            if (!active || profileRequest !== profileRequestRef.current) {
+              return;
+            }
+            setProfile(loadedProfile);
+            setAuth({
+              stored: loadedProfile.stored,
+              isLogin: loadedProfile.isLogin,
+              checkedAtMs: loadedProfile.checkedAtMs,
+            });
+          })
+          .catch(() => undefined);
       } catch (cause) {
         if (active) {
           setError(toAppError(cause));
@@ -175,6 +411,16 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  // 启动时同步一次 B 站历史，让「看过哪些、看到哪」在离线打开时也有数据。
+  // 后端有 1 小时节流，重复启动不会反复打网络。
+  useEffect(() => {
+    if (watchSyncStartedRef.current || !auth?.isLogin) {
+      return;
+    }
+    watchSyncStartedRef.current = true;
+    void commands.syncWatchHistory(10, false).catch(() => undefined);
+  }, [auth?.isLogin]);
 
   useEffect(() => {
     let disposed = false;
@@ -235,7 +481,63 @@ export default function App() {
     const endSec = source.endMs / 1000;
     const totalMs = Math.max(0, source.endMs - source.startMs);
     setDurationMs(totalMs);
+
+    // 观看进度上报：每 5 秒、暂停、播完、切歌/退出各写一次。
+    // 存的是整条视频的绝对毫秒，章节分段会叠加自己的起点。
+    const watchTrack = currentTrackRef.current;
+    const watchBvid = watchTrack?.sourceVideoId ?? null;
+    const watchPageNo = watchTrack?.pageNo ?? 1;
+    const watchCid = watchTrack?.cid ?? 0;
+    const watchTitle = watchTrack
+      ? (videoTitlesRef.current[watchTrack.sourceVideoId] ??
+        displayTitle(watchTrack))
+      : "";
+    const watchMeta = watchBvid ? feedMetaRef.current[watchBvid] : undefined;
+    const videoDurationMs = watchBvid
+      ? (videoDurationsRef.current[watchBvid] ?? 0)
+      : 0;
+    // 多分P 的进度是按「这一 P」算的；章节分段才需要整条视频的时长。
+    const watchDurationMs = watchTrack
+      ? watchTrack.strategy === "chapter"
+        ? videoDurationMs || watchTrack.endMs
+        : watchTrack.endMs
+      : videoDurationMs;
+    const watchStartMs = source.startMs;
+    let lastReportedMs = Number.NEGATIVE_INFINITY;
+    let furthestWatchMs =
+      watchStartMs + clamp(pendingSeekRef.current, 0, totalMs);
+    const reportWatch = (force: boolean) => {
+      if (!watchBvid) {
+        return;
+      }
+      const relative = clamp((audio.currentTime - startSec) * 1000, 0, totalMs);
+      if (!force && Math.abs(relative - lastReportedMs) < 5000) {
+        return;
+      }
+      lastReportedMs = relative;
+      const absolute = watchStartMs + relative;
+      furthestWatchMs = Math.max(furthestWatchMs, absolute);
+      void commands
+        .recordPlaybackProgress({
+          bvid: watchBvid,
+          pageNo: watchPageNo,
+          cid: watchCid,
+          title: watchTitle,
+          authorMid: watchMeta?.authorMid ?? null,
+          author: watchMeta?.author ?? "",
+          coverUrl: watchMeta?.coverUrl ?? null,
+          positionMs: absolute,
+          furthestMs: furthestWatchMs,
+          durationMs: watchDurationMs,
+          flush: force,
+        })
+        .catch(() => undefined);
+    };
     setPhase("loading");
+    // audio.load() 会把 playbackRate 重置回 defaultPlaybackRate，
+    // 所以换源时必须把当前倍速重新写回，否则记忆的 1.5× 只留在界面上。
+    audio.defaultPlaybackRate = rateRef.current;
+    audio.playbackRate = rateRef.current;
 
     const isActiveSource = () =>
       sourceRef.current?.streamToken === source.streamToken;
@@ -243,6 +545,10 @@ export default function App() {
     const onLoaded = () => {
       if (cancelled || !isActiveSource()) {
         return;
+      }
+      // 加载完成后兜底一次：部分 WebView 会在资源选定后把倍速打回 1。
+      if (audio.playbackRate !== rateRef.current) {
+        audio.playbackRate = rateRef.current;
       }
       const requested = startSec + pendingSeekRef.current / 1000;
       try {
@@ -271,6 +577,7 @@ export default function App() {
       }
       const relative = clamp((audio.currentTime - startSec) * 1000, 0, totalMs);
       setPositionMs(relative);
+      reportWatch(false);
       if (!advanced && audio.currentTime >= endSec - 0.08) {
         advanced = true;
         audio.pause();
@@ -289,6 +596,7 @@ export default function App() {
         return;
       }
       advanced = true;
+      reportWatch(true);
       const tracks = queueRef.current;
       const index = tracks.findIndex((item) => item.id === sourceTrackId);
       if (autoNextRef.current && index >= 0 && index + 1 < tracks.length) {
@@ -312,11 +620,116 @@ export default function App() {
       setError(streamError("NETWORK_ERROR"));
     };
 
+    const onPlaying = () => {
+      if (cancelled || !isActiveSource()) {
+        return;
+      }
+      tracePlayback("playing", audio.currentTime);
+      if (phaseRef.current !== "playing") {
+        setPhase("playing");
+      }
+    };
+
+    // 外部的 pause（系统锁屏、音频设备切换、WebView 降级）不会走本应用的
+    // 暂停分支，界面会误以为还在播。这里记录并在确认不是用户暂停后尝试续播。
+    const onMediaPause = () => {
+      if (cancelled || advanced || !isActiveSource()) {
+        return;
+      }
+      tracePlayback("pause", audio.currentTime);
+      reportWatch(true);
+      window.setTimeout(() => {
+        if (cancelled || advanced || !isActiveSource()) {
+          return;
+        }
+        if (!audio.paused || phaseRef.current !== "playing") {
+          return;
+        }
+        if (audio.readyState < 2 || !audio.currentSrc) {
+          setPhase("paused");
+          return;
+        }
+        tracePlayback("resume-attempt", audio.currentTime);
+        void audio
+          .play()
+          .then(() => tracePlayback("resumed", audio.currentTime))
+          .catch(() => {
+            tracePlayback("resume-failed", audio.currentTime);
+            setPhase("paused");
+          });
+      }, 250);
+    };
+
+    const onWaiting = () => {
+      if (cancelled || !isActiveSource()) {
+        return;
+      }
+      tracePlayback("waiting", audio.currentTime);
+    };
+
+    const onStalled = () => {
+      if (cancelled || !isActiveSource()) {
+        return;
+      }
+      tracePlayback("stalled", audio.currentTime);
+    };
+
     audio.addEventListener("loadedmetadata", onLoaded);
     audio.addEventListener("timeupdate", onTimeUpdate);
     audio.addEventListener("ended", onEnded);
     audio.addEventListener("error", onError);
+    audio.addEventListener("playing", onPlaying);
+    audio.addEventListener("pause", onMediaPause);
+    audio.addEventListener("waiting", onWaiting);
+    audio.addEventListener("stalled", onStalled);
+
+    // 卡顿看门狗：上游 CDN 偶发超时会把音频停在原地，但 phase 仍是 playing、
+    // 按钮仍显示“暂停”，看起来就像自己暂停了。这里 3 秒没前进显示“缓冲中”，
+    // 8 秒还没动就微移一下位置，重新触发一次 Range 请求把数据接上。
+    let stallAnchorTime = audio.currentTime;
+    let stallAnchorAt = performance.now();
+    let stallVisible = false;
+    const stallWatchdog = window.setInterval(() => {
+      if (cancelled || !isActiveSource()) {
+        return;
+      }
+      if (audio.paused || advanced) {
+        stallAnchorTime = audio.currentTime;
+        stallAnchorAt = performance.now();
+        if (stallVisible) {
+          stallVisible = false;
+          setBuffering(false);
+        }
+        return;
+      }
+      if (Math.abs(audio.currentTime - stallAnchorTime) > 0.05) {
+        stallAnchorTime = audio.currentTime;
+        stallAnchorAt = performance.now();
+        if (stallVisible) {
+          stallVisible = false;
+          setBuffering(false);
+        }
+        return;
+      }
+      const stalledMs = performance.now() - stallAnchorAt;
+      if (!stallVisible && stalledMs > 3000) {
+        stallVisible = true;
+        setBuffering(true);
+      }
+      if (stalledMs > 8000) {
+        stallAnchorAt = performance.now();
+        tracePlayback("stall-reconnect", audio.currentTime);
+        try {
+          audio.currentTime = audio.currentTime + 0.03;
+        } catch {
+          // 定位失败就不动位置，只靠下面的 play()
+        }
+        void audio.play().catch(() => undefined);
+      }
+    }, 1000);
+
     audio.src = source.streamUrl;
+    audio.playbackRate = rateRef.current;
     audio.load();
 
     return () => {
@@ -325,6 +738,13 @@ export default function App() {
       audio.removeEventListener("timeupdate", onTimeUpdate);
       audio.removeEventListener("ended", onEnded);
       audio.removeEventListener("error", onError);
+      audio.removeEventListener("playing", onPlaying);
+      audio.removeEventListener("pause", onMediaPause);
+      audio.removeEventListener("waiting", onWaiting);
+      audio.removeEventListener("stalled", onStalled);
+      window.clearInterval(stallWatchdog);
+      setBuffering(false);
+      reportWatch(true);
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
@@ -338,6 +758,37 @@ export default function App() {
     const timer = window.setTimeout(() => setNotice(null), 3500);
     return () => window.clearTimeout(timer);
   }, [notice]);
+
+  useEffect(() => {
+    writeBoolPref(ALWAYS_ON_TOP_PREF, alwaysOnTop);
+    void commands.setAlwaysOnTop(alwaysOnTop).catch(() => undefined);
+  }, [alwaysOnTop]);
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listenTopChanges((enabled) => {
+      if (!disposed) {
+        setAlwaysOnTop(enabled);
+      }
+    })
+      .then((stop) => {
+        if (disposed) {
+          stop();
+        } else {
+          unlisten = stop;
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    writeBoolPref(SHOW_COVERS_PREF, showCovers);
+  }, [showCovers]);
 
   const stopPlayback = useCallback(() => {
     playRequestRef.current += 1;
@@ -429,6 +880,7 @@ export default function App() {
 
   const selectVideo = useCallback(
     async (videoId: string) => {
+      feedPlayRequestRef.current += 1;
       stopPlayback();
       setView("library");
       setSelectedVideoId(videoId);
@@ -489,9 +941,91 @@ export default function App() {
     }
   }
 
+  const handleFeedError = useCallback((value: AppError) => {
+    setError(value);
+  }, []);
+
+  /**
+   * 来源列表点一条就直接开听：解析后播放第一段，并把它写进「最近解析」。
+   * 不切视图，这样换 UP / 换收藏夹的路径不会被打断。
+   */
+  async function handleFeedPlay(
+    sourceVideoId: string,
+    resume?: PlaybackResume,
+    meta?: FeedPlayMeta,
+  ) {
+    const requestId = ++feedPlayRequestRef.current;
+    setBusy("parse");
+    setError(null);
+    try {
+      const result = await commands.parseVideo(sourceVideoId);
+      if (requestId !== feedPlayRequestRef.current) {
+        return;
+      }
+      if (meta) {
+        feedMetaRef.current[sourceVideoId] = meta;
+      }
+      setResolved(result);
+      setSelectedVideoId(result.video.id);
+      setLibrary((current) => {
+        const rest = current.filter((item) => item.video.id !== result.video.id);
+        return [
+          { video: result.video, trackCount: result.tracks.length },
+          ...rest,
+        ];
+      });
+      if (result.tracks.length === 0) {
+        setNotice("该视频没有可播放的音频分段");
+        return;
+      }
+      const track = (resume && pickResumeTrack(result.tracks, resume)) ??
+        result.tracks[0];
+      const seekMs = resume
+        ? clamp(
+            resume.positionMs - track.startMs,
+            0,
+            Math.max(0, track.endMs - track.startMs),
+          )
+        : 0;
+      setNotice(`正在播放：${displayTitle(track)}`);
+      await playTrack(track, seekMs, result.tracks);
+    } catch (cause) {
+      if (requestId === feedPlayRequestRef.current) {
+        setError(toAppError(cause));
+      }
+    } finally {
+      if (requestId === feedPlayRequestRef.current) {
+        setBusy(null);
+      }
+    }
+  }
+
+  async function refreshProfile() {
+    const requestId = ++profileRequestRef.current;
+    try {
+      const loaded = await commands.getAccountProfile();
+      if (requestId !== profileRequestRef.current) {
+        return;
+      }
+      setProfile(loaded);
+      setAuth({
+        stored: loaded.stored,
+        isLogin: loaded.isLogin,
+        checkedAtMs: loaded.checkedAtMs,
+      });
+    } catch (cause) {
+      if (requestId === profileRequestRef.current) {
+        setError(toAppError(cause));
+      }
+    }
+  }
+
   function handleView(nextView: AppView) {
     setView(nextView);
     setError(null);
+    if (nextView === "account") {
+      void refreshProfile();
+    }
     if (nextView === "favorites") {
       void refreshFavorites();
     }
@@ -506,6 +1040,7 @@ export default function App() {
   }
 
   async function handleParse() {
+    feedPlayRequestRef.current += 1;
     const value = input.trim();
     if (!value) {
       setError({
@@ -635,7 +1170,30 @@ export default function App() {
     }
   }
 
+  function handlePlaybackRate(rate: PlaybackRate) {
+    setPlaybackRate(rate);
+    writePlaybackRate(rate);
+    rateRef.current = rate;
+    if (audioRef.current) {
+      audioRef.current.defaultPlaybackRate = rate;
+      audioRef.current.playbackRate = rate;
+    }
+  }
+
+  function handleCloseChoice(action: CloseAction, remember: boolean) {
+    setClosePrompt(false);
+    if (remember) {
+      writeCloseAction(action);
+    }
+    if (action === "quit") {
+      void commands.quitApp();
+      return;
+    }
+    void commands.hideMainWindow();
+  }
+
   async function handleImportCookie(cookie: string) {
+    profileRequestRef.current += 1;
     setBusy("auth");
     setError(null);
     try {
@@ -646,6 +1204,7 @@ export default function App() {
           ? "Cookie 已保存，但登录校验未通过"
           : "Cookie 已保存",
       );
+      void refreshProfile();
     } catch (cause) {
       setError(toAppError(cause));
       throw cause;
@@ -655,10 +1214,12 @@ export default function App() {
   }
 
   async function handleClearCookie() {
+    profileRequestRef.current += 1;
     setBusy("auth");
     setError(null);
     try {
       setAuth(await commands.clearCookie());
+      setProfile(null);
       setNotice("Cookie 已清除");
     } catch (cause) {
       setError(toAppError(cause));
@@ -668,6 +1229,7 @@ export default function App() {
   }
 
   async function handleCheckAuth() {
+    profileRequestRef.current += 1;
     setBusy("auth");
     setError(null);
     try {
@@ -678,11 +1240,18 @@ export default function App() {
         checkedAtMs: check.checkedAtMs,
       });
       setNotice(check.isLogin ? "登录状态有效" : "登录校验未通过");
+      void refreshProfile();
     } catch (cause) {
       setError(toAppError(cause));
     } finally {
       setBusy(null);
     }
+  }
+
+  async function handleQrConfirmed() {
+    profileRequestRef.current += 1;
+    setNotice("扫码登录成功");
+    await refreshProfile();
   }
 
   async function handleToggleFavorite(trackId: string) {
@@ -1000,6 +1569,16 @@ export default function App() {
   const hasPrevious = index >= 0;
   const hasNext = index >= 0 && index + 1 < queue.length;
   const tracks = resolved?.tracks ?? [];
+  const feedMode: FeedMode | null =
+    view === "follow"
+      ? "follow"
+      : view === "feed-favorites"
+        ? "favorites"
+        : view === "later"
+          ? "later"
+          : view === "history"
+            ? "history"
+            : null;
 
   return (
     <div className="app-shell">
@@ -1014,12 +1593,16 @@ export default function App() {
       <div className="content-grid">
         <Sidebar
           view={view}
+          auth={auth}
+          profile={profile}
           favoriteCount={favorites.length}
           library={library}
           libraryLoading={busy === "library"}
           selectedVideoId={selectedVideoId}
           playlists={playlists}
           selectedPlaylistId={selectedPlaylistId}
+          alwaysOnTop={alwaysOnTop}
+          showCovers={showCovers}
           onView={handleView}
           onSelectVideo={(videoId) => void selectVideo(videoId)}
           onRefreshLibrary={() => void refreshLibrary()}
@@ -1029,6 +1612,9 @@ export default function App() {
             setSelectedPlaylistId(null);
             setPlaylistDetail(null);
           }}
+          onToggleAlwaysOnTop={setAlwaysOnTop}
+          onToggleCovers={setShowCovers}
+          onHideWindow={() => void commands.hideMainWindow()}
         />
 
         <main className="main-panel">
@@ -1129,6 +1715,20 @@ export default function App() {
             />
           ) : null}
 
+          {feedMode ? (
+            <FeedView
+              mode={feedMode}
+              authStored={accountLogin.stored}
+              signedIn={accountLogin.signedIn}
+              loginFailed={accountLogin.loginFailed}
+              showCovers={showCovers}
+              onPlay={(sourceVideoId, resume, meta) =>
+                void handleFeedPlay(sourceVideoId, resume, meta)
+              }
+              onError={handleFeedError}
+            />
+          ) : null}
+
           {view === "playlists" ? (
             playlistDetail ? (
               <PlaylistView
@@ -1174,13 +1774,21 @@ export default function App() {
             )
           ) : null}
 
-          <AuthPanel
-            auth={auth}
-            busy={busy === "auth"}
-            onImport={handleImportCookie}
-            onClear={handleClearCookie}
-            onCheck={handleCheckAuth}
-          />
+          {view === "account" ? (
+            <AccountView
+              auth={auth}
+              profile={profile}
+              busy={busy === "auth"}
+              onImport={handleImportCookie}
+              onClear={handleClearCookie}
+              onCheck={handleCheckAuth}
+              onStartQr={commands.startQrLogin}
+              onPollQr={commands.pollQrLogin}
+              onQrConfirmed={handleQrConfirmed}
+            />
+          ) : null}
+
+          {view === "resources" ? <ResourceDashboard /> : null}
         </main>
       </div>
 
@@ -1192,6 +1800,8 @@ export default function App() {
         durationMs={durationMs}
         volume={volume}
         autoNext={settings.autoplayNext}
+        rate={playbackRate}
+        buffering={buffering}
         hasPrevious={hasPrevious}
         hasNext={hasNext}
         onToggle={handleTogglePlayback}
@@ -1199,11 +1809,19 @@ export default function App() {
         onSeek={handleSeek}
         onVolume={setVolume}
         onAutoNext={(enabled) => void handleAutoNext(enabled)}
+        onRate={handlePlaybackRate}
         onPrevious={playPrevious}
         onNext={playNext}
       />
 
-      <audio ref={audioRef} className="hidden-audio" preload="metadata" />
+      <audio ref={audioRef} className="hidden-audio" preload="auto" />
+
+      {closePrompt ? (
+        <CloseDialog
+          onChoose={handleCloseChoice}
+          onCancel={() => setClosePrompt(false)}
+        />
+      ) : null}
 
       {dialog?.kind === "add-to-playlist" ? (
         <AddToPlaylistDialog

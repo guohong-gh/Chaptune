@@ -1,4 +1,5 @@
 use std::convert::Infallible;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -68,7 +69,8 @@ async fn start_upstream() -> (String, CancellationToken) {
         )
         .route("/slow-stream", get(slow_stream))
         .route("/chunks-exact", get(|| async { chunked_media(128).await }))
-        .route("/chunks-over", get(|| async { chunked_media(129).await }));
+        .route("/chunks-over", get(|| async { chunked_media(129).await }))
+        .route("/flaky", get(flaky_media));
     let shutdown = CancellationToken::new();
     let token = shutdown.clone();
     tokio::spawn(async move {
@@ -182,11 +184,66 @@ async fn chunked_media(chunks: usize) -> Response {
         .into_response()
 }
 
+const FLAKY_BYTES: &[u8] = b"0123456789abcdef";
+static FLAKY_CALLS: AtomicUsize = AtomicUsize::new(0);
+static FLAKY_RANGES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// 第一次请求只发一半就断开连接，之后的请求按 Range 正常返回剩余字节，
+/// 用来复现 B 站 CDN 传了约 10 MB 后掐断长连接的情况。
+async fn flaky_media(headers: HeaderMap) -> Response {
+    let range = headers
+        .get(header::RANGE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("bytes=0-")
+        .to_string();
+    FLAKY_RANGES.lock().unwrap().push(range.clone());
+    let call = FLAKY_CALLS.fetch_add(1, Ordering::SeqCst);
+    let start = range
+        .strip_prefix("bytes=")
+        .and_then(|spec| spec.split_once('-'))
+        .and_then(|(start, _)| start.parse::<usize>().ok())
+        .unwrap_or(0);
+    let total = FLAKY_BYTES.len();
+    if start >= total {
+        let mut response = (StatusCode::RANGE_NOT_SATISFIABLE, Body::empty()).into_response();
+        response.headers_mut().insert(
+            header::CONTENT_RANGE,
+            HeaderValue::from_str(&format!("bytes */{total}")).unwrap(),
+        );
+        return response;
+    }
+    let body = if call == 0 {
+        let stream = async_stream::stream! {
+            yield Ok::<_, std::io::Error>(Bytes::from_static(b"01234567"));
+            // 让首块先刷出去，确保客户端能收到响应头，再制造连接中断。
+            sleep(Duration::from_millis(50)).await;
+            yield Err(std::io::Error::other("upstream connection cut"));
+        };
+        Body::from_stream(stream)
+    } else {
+        Body::from(Bytes::copy_from_slice(&FLAKY_BYTES[start..]))
+    };
+    let mut response = (StatusCode::PARTIAL_CONTENT, body).into_response();
+    response.headers_mut().insert(
+        header::CONTENT_RANGE,
+        HeaderValue::from_str(&format!("bytes {start}-{}/{}", total - 1, total)).unwrap(),
+    );
+    if call > 0 {
+        response
+            .headers_mut()
+            .insert(header::CONTENT_LENGTH, HeaderValue::from(total - start));
+    }
+    response
+}
+
 async fn start_proxy(sink: Arc<RecordingSink>) -> (ProxyHandle, String, CancellationToken) {
     let (upstream, upstream_shutdown) = start_upstream().await;
     let proxy = StreamProxy::start(
         ProxyLimits {
             idle_timeout: Duration::from_secs(60),
+            // 预算类测试依赖固定的小上限，不跟着生产默认值走。
+            per_stream_bytes: PER_STREAM_BYTES,
+            total_bytes: 4 * PER_STREAM_BYTES,
             ..ProxyLimits::default()
         },
         sink,
@@ -530,6 +587,32 @@ async fn retries_an_official_backup_when_the_primary_returns_5xx() {
 }
 
 #[tokio::test]
+async fn resumes_upstream_stream_after_a_mid_body_disconnect() {
+    let sink = Arc::new(RecordingSink::default());
+    let (proxy, upstream, upstream_shutdown) = start_proxy(sink).await;
+    let ticket = proxy
+        .register_for_test(descriptor(&upstream, "/flaky"))
+        .unwrap();
+    let response = reqwest::Client::new()
+        .get(&ticket.url)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        response.bytes().await.unwrap(),
+        Bytes::from_static(FLAKY_BYTES)
+    );
+    let ranges = FLAKY_RANGES.lock().unwrap().clone();
+    assert!(ranges.len() >= 2, "应发生一次续传请求，实际 {ranges:?}");
+    assert_eq!(ranges[0], "bytes=0-");
+    assert_eq!(ranges[1], "bytes=8-", "续传请求应从未发完的偏移继续");
+
+    proxy.shutdown().await;
+    upstream_shutdown.cancel();
+}
+
+#[tokio::test]
 async fn release_cancels_an_active_upstream_stream() {
     let sink = Arc::new(RecordingSink::default());
     let (proxy, upstream, upstream_shutdown) = start_proxy(sink).await;
@@ -683,11 +766,59 @@ async fn aborts_when_cumulative_held_bytes_exceed_the_per_stream_budget() {
             }
         }
     }
-    assert_eq!(total, PER_STREAM_BYTES);
+    // 上游总量为 129 × 64 KiB，预算为 128 × 64 KiB。代理在累计持有字节越过
+    // 预算后中止；客户端最终读到的字节数受中止时机与本地缓冲影响，可能少于
+    // 预算若干块，因此只约束“不越过预算且不提前太多”。
+    assert!(total <= PER_STREAM_BYTES, "read {total} bytes past budget");
+    assert!(
+        total >= PER_STREAM_BYTES - 8 * CHUNK_BYTES,
+        "stream aborted too early: {total}"
+    );
     assert!(
         aborted,
         "stream should abort once held bytes exceed the budget"
     );
+
+    proxy.shutdown().await;
+    upstream_shutdown.cancel();
+}
+
+#[tokio::test]
+async fn serves_subsequent_ranges_from_local_cache() {
+    let sink = Arc::new(RecordingSink::default());
+    let (proxy, upstream, upstream_shutdown) = start_proxy(sink).await;
+    let ticket = proxy
+        .register_for_test(descriptor(&upstream, "/media"))
+        .unwrap();
+    let http = reqwest::Client::new();
+
+    let first = http
+        .get(&ticket.url)
+        .header(header::RANGE, "bytes=0-")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(first.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(first.bytes().await.unwrap().as_ref(), b"0123456789abcdef");
+
+    // 第二次请求落在已转发的窗口里，应直接从缓存切出，且尊重请求的 end。
+    let second = http
+        .get(&ticket.url)
+        .header(header::RANGE, "bytes=4-9")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(second.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        second
+            .headers()
+            .get(header::CONTENT_RANGE)
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "bytes 4-9/16"
+    );
+    assert_eq!(second.bytes().await.unwrap().as_ref(), b"456789");
 
     proxy.shutdown().await;
     upstream_shutdown.cancel();

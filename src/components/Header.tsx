@@ -1,5 +1,6 @@
 import type { FormEvent } from "react";
 
+import logoUrl from "../assets/logo.png";
 import type { RuntimeConfig } from "../types";
 
 interface HeaderProps {
@@ -20,7 +21,7 @@ export function Header({ input, busy, runtime, onInput, onParse }: HeaderProps) 
     <header className="app-header">
       <div className="brand">
         <div className="brand__mark" aria-hidden="true">
-          章
+          <img src={logoUrl} alt="" />
         </div>
         <div>
           <h1>聆章</h1>

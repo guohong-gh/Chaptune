@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 
-import type { AuthStatus } from "../types";
+import type { AuthStatus, QrLoginPoll, QrLoginSession } from "../types";
+import { QrLoginPanel } from "./QrLoginPanel";
 
 interface AuthPanelProps {
   auth: AuthStatus | null;
@@ -8,6 +9,9 @@ interface AuthPanelProps {
   onImport: (cookie: string) => Promise<void>;
   onClear: () => Promise<void>;
   onCheck: () => Promise<void>;
+  onStartQr?: () => Promise<QrLoginSession>;
+  onPollQr?: (qrcodeKey: string) => Promise<QrLoginPoll>;
+  onQrConfirmed?: () => Promise<void> | void;
 }
 
 function statusText(auth: AuthStatus | null): string {
@@ -29,6 +33,9 @@ export function AuthPanel({
   onImport,
   onClear,
   onCheck,
+  onStartQr,
+  onPollQr,
+  onQrConfirmed,
 }: AuthPanelProps) {
   const [value, setValue] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
@@ -58,6 +65,14 @@ export function AuthPanel({
         </div>
         <span className={`status-dot ${auth?.stored ? "status-dot--on" : ""}`} />
       </div>
+
+      {onStartQr && onPollQr && onQrConfirmed ? (
+        <QrLoginPanel
+          start={onStartQr}
+          poll={onPollQr}
+          onConfirmed={onQrConfirmed}
+        />
+      ) : null}
 
       <form className="auth-form" onSubmit={handleSubmit}>
         <label className="field-label" htmlFor="cookie-input">
@@ -99,6 +114,10 @@ export function AuthPanel({
 
       <p className="security-note">
         仅保存在 Windows 凭据管理器，不写入数据库、日志或播放缓存。
+      </p>
+      <p className="panel__hint">
+        只填 SESSDATA 可以登录并读取账号内容，但无法把播放进度回写到 B
+        站；需要完整 Cookie（含 bili_jct）。
       </p>
     </section>
   );

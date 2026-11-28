@@ -19,11 +19,11 @@ export function Library({
   return (
     <section className="library" aria-labelledby="library-heading">
       <div className="library__heading">
-        <h2 id="library-heading">最近解析</h2>
+        <h2 id="library-heading">解析记录</h2>
         <button
           type="button"
           className="icon-button"
-          aria-label="刷新最近解析"
+          aria-label="刷新解析记录"
           onClick={onRefresh}
           disabled={loading}
         >

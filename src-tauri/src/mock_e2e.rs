@@ -18,9 +18,10 @@ use axum::Router;
 use bytes::Bytes;
 use chaptune_adapters::{AudioStreamDescriptor, SourceAdapter};
 use chaptune_core::{
-    track_builder::now_ms, AppError, AuthCheck, CookieProvider, CredentialStatus, CredentialStore,
-    ErrorCode, LibraryVideo, MetadataStore, MoveDirection, Playlist, PlaylistDetail, ResolvedVideo,
-    SavedTrack, SecretCookie, Settings, Track, TrackStrategy, Video, VideoDetail,
+    track_builder::now_ms, AccountProfile, AppError, AuthCheck, CookieProvider, CredentialStatus,
+    CredentialStore, ErrorCode, LibraryVideo, MetadataStore, MoveDirection, Playlist,
+    PlaylistDetail, ResolvedVideo, SavedTrack, SecretCookie, Settings, Track, TrackStrategy, Video,
+    VideoDetail,
 };
 use chaptune_storage::SqliteStore;
 use tokio::net::TcpListener;
@@ -244,6 +245,15 @@ impl SourceAdapter for MockAdapter {
             checked_at_ms: now_ms(),
         })
     }
+
+    async fn account_profile(&self) -> Result<AccountProfile, AppError> {
+        Ok(AccountProfile {
+            stored: true,
+            is_login: Some(false),
+            checked_at_ms: Some(now_ms()),
+            ..AccountProfile::default()
+        })
+    }
 }
 
 pub struct MockStore {
@@ -339,6 +349,22 @@ impl MetadataStore for MockStore {
     ) -> Result<PlaylistDetail, AppError> {
         self.inner
             .move_playlist_item(playlist_id, track_id, direction)
+    }
+
+    fn upsert_watch_records(&self, records: &[chaptune_core::WatchRecord]) -> Result<(), AppError> {
+        self.inner.upsert_watch_records(records)
+    }
+
+    fn list_watch_records(&self, limit: u32) -> Result<Vec<chaptune_core::WatchRecord>, AppError> {
+        self.inner.list_watch_records(limit)
+    }
+
+    fn list_watch_records_by_mid(
+        &self,
+        mid: i64,
+        limit: u32,
+    ) -> Result<Vec<chaptune_core::WatchRecord>, AppError> {
+        self.inner.list_watch_records_by_mid(mid, limit)
     }
 
     fn integrity_check(&self) -> Result<(), AppError> {

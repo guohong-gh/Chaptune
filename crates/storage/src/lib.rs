@@ -4,7 +4,7 @@ pub use sqlite::SqliteStore;
 
 use chaptune_core::{
     AppError, ErrorCode, LibraryVideo, MetadataStore, MoveDirection, Playlist, PlaylistDetail,
-    ResolvedVideo, SavedTrack, Settings, Track, VideoDetail,
+    ResolvedVideo, SavedTrack, Settings, Track, VideoDetail, WatchRecord,
 };
 
 /// A store used when the on-disk database could not be opened. It keeps the
@@ -100,6 +100,22 @@ impl MetadataStore for UnavailableStore {
     }
 
     fn integrity_check(&self) -> Result<(), AppError> {
+        Err(unavailable())
+    }
+
+    fn upsert_watch_records(&self, _records: &[WatchRecord]) -> Result<(), AppError> {
+        Err(unavailable())
+    }
+
+    fn list_watch_records(&self, _limit: u32) -> Result<Vec<WatchRecord>, AppError> {
+        Err(unavailable())
+    }
+
+    fn list_watch_records_by_mid(
+        &self,
+        _mid: i64,
+        _limit: u32,
+    ) -> Result<Vec<WatchRecord>, AppError> {
         Err(unavailable())
     }
 }

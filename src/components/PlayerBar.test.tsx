@@ -31,6 +31,7 @@ describe("PlayerBar", () => {
         durationMs={65_000}
         volume={0.8}
         autoNext
+        rate={1}
         hasPrevious={false}
         hasNext
         onToggle={onToggle}
@@ -38,6 +39,7 @@ describe("PlayerBar", () => {
         onSeek={onSeek}
         onVolume={vi.fn()}
         onAutoNext={vi.fn()}
+        onRate={vi.fn()}
         onPrevious={vi.fn()}
         onNext={vi.fn()}
       />,
@@ -61,6 +63,7 @@ describe("PlayerBar", () => {
         durationMs={65_000}
         volume={0.8}
         autoNext
+        rate={1}
         hasPrevious={false}
         hasNext
         onToggle={vi.fn()}
@@ -68,6 +71,7 @@ describe("PlayerBar", () => {
         onSeek={vi.fn()}
         onVolume={vi.fn()}
         onAutoNext={vi.fn()}
+        onRate={vi.fn()}
         onPrevious={vi.fn()}
         onNext={vi.fn()}
       />,
@@ -86,6 +90,7 @@ describe("PlayerBar", () => {
         durationMs={0}
         volume={0.8}
         autoNext
+        rate={1}
         hasPrevious={false}
         hasNext={false}
         onToggle={vi.fn()}
@@ -93,11 +98,42 @@ describe("PlayerBar", () => {
         onSeek={vi.fn()}
         onVolume={vi.fn()}
         onAutoNext={vi.fn()}
+        onRate={vi.fn()}
         onPrevious={vi.fn()}
         onNext={vi.fn()}
       />,
     );
     expect(screen.getByText("选择一段音频开始")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "播放" })).toBeDisabled();
+  });
+
+  it("chooses a playback rate from the menu", async () => {
+    const onRate = vi.fn();
+    render(
+      <PlayerBar
+        track={track}
+        playing={false}
+        loading={false}
+        positionMs={0}
+        durationMs={65_000}
+        volume={0.8}
+        autoNext
+        rate={1}
+        hasPrevious={false}
+        hasNext
+        onToggle={vi.fn()}
+        onStop={vi.fn()}
+        onSeek={vi.fn()}
+        onVolume={vi.fn()}
+        onAutoNext={vi.fn()}
+        onRate={onRate}
+        onPrevious={vi.fn()}
+        onNext={vi.fn()}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "播放倍速" }));
+    await userEvent.click(screen.getByRole("option", { name: "1.5×" }));
+    expect(onRate).toHaveBeenCalledWith(1.5);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 });

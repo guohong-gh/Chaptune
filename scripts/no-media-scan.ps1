@@ -9,9 +9,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# `.ts` 不是媒体扩展名候选：B 站只下发 mp4/m4s/m4a，而 `.ts` 在本机
+# 同时是 TypeScript 源文件后缀，纳入白名单会把源码扫描成“落盘媒体”。
 $mediaExtensions = @(
     ".mp4", ".m4a", ".aac", ".mp3", ".webm", ".m4s",
-    ".flv", ".ts", ".mkv", ".mov", ".wav", ".ogg", ".opus"
+    ".flv", ".mkv", ".mov", ".wav", ".ogg", ".opus"
 )
 
 $roots = @(

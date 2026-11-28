@@ -9,6 +9,7 @@ chaptune-adapters = { path = "../adapters" }
 chaptune-core = { path = "../core" }
 chaptune-stream-proxy = { path = "../stream-proxy" }
 tokio.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 async-trait.workspace = true

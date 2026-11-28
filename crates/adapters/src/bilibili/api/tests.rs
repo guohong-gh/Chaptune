@@ -2,9 +2,10 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
+use axum::body::Bytes;
 use axum::extract::Query;
 use axum::http::{header, HeaderMap, StatusCode};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use chaptune_core::{AppError, CookieProvider, ErrorCode, SecretCookie};
 use serde_json::{json, Value};
@@ -54,6 +55,7 @@ async fn start_server() -> (String, tokio::task::JoinHandle<()>) {
             get(|| async { StatusCode::SERVICE_UNAVAILABLE }),
         )
         .route("/teapot", get(|| async { StatusCode::IM_A_TEAPOT }))
+        .route("/x/web-interface/nav", get(nav))
         .route("/flaky", get(flaky))
         .route("/bad-json", get(|| async { (StatusCode::OK, "not-json") }))
         .route("/big", get(|| async { vec![b'x'; MAX_BODY_BYTES + 1] }))
@@ -81,11 +83,32 @@ async fn start_server() -> (String, tokio::task::JoinHandle<()>) {
         .route(
             "/redirect",
             get(|| async { (StatusCode::FOUND, [(header::LOCATION, "/ok")]) }),
+        )
+        .route("/report", post(report_echo))
+        .route(
+            "/report-bad-csrf",
+            post(|| async { Json(json!({"code": -111})) }),
         );
     let handle = tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });
     (format!("http://127.0.0.1:{}", address.port()), handle)
+}
+
+async fn nav() -> Json<Value> {
+    static ATTEMPTS: AtomicUsize = AtomicUsize::new(0);
+    let mid = 9001 + ATTEMPTS.fetch_add(1, Ordering::Relaxed) as i64;
+    Json(json!({
+        "code": 0,
+        "data": {
+            "isLogin": true,
+            "mid": mid,
+            "wbi_img": {
+                "img_url": "https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png",
+                "sub_url": "https://i0.hdslb.com/bfs/wbi/4932caf2ee5a8b16b0d4a0e1c0a1b0c0.png",
+            }
+        }
+    }))
 }
 
 async fn flaky() -> (StatusCode, Json<Value>) {
@@ -109,6 +132,23 @@ async fn echo(headers: HeaderMap, Query(query): Query<HashMap<String, String>>) 
                 .and_then(|value| value.to_str().ok())
                 .unwrap_or(""),
             "bvid": query.get("bvid").cloned().unwrap_or_default(),
+        }
+    }))
+}
+
+async fn report_echo(headers: HeaderMap, body: Bytes) -> Json<Value> {
+    Json(json!({
+        "code": 0,
+        "data": {
+            "body": String::from_utf8_lossy(&body),
+            "content_type": headers
+                .get(header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or(""),
+            "cookie": headers
+                .get(header::COOKIE)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or(""),
         }
     }))
 }
@@ -154,7 +194,10 @@ async fn maps_http_statuses_without_retrying_or_redirecting() {
         ("/redirect", ErrorCode::PlatformError, false, None),
     ];
     for (path, code, retryable, retry_after_ms) in cases {
-        let error = api.request_once(path, &[], None, false).await.unwrap_err();
+        let error = api
+            .request_once(&api.base_url, path, Some(&[]), None, None, false)
+            .await
+            .unwrap_err();
         assert_eq!(error.code, code, "{path}");
         assert_eq!(error.retryable, retryable, "{path}");
         assert_eq!(error.retry_after_ms, retry_after_ms, "{path}");
@@ -233,6 +276,73 @@ async fn a_cookie_changes_auth_error_mapping() {
         api.get_json("/envelope-auth", &[]).await.unwrap_err().code,
         ErrorCode::AuthExpired
     );
+    handle.abort();
+}
+
+#[tokio::test]
+async fn posts_urlencoded_form_with_the_saved_cookie() {
+    let (base, handle) = start_server().await;
+    let api = BilibiliApi::for_test(
+        base,
+        Arc::new(StaticCookie(Some("SESSDATA=secret; bili_jct=jct-token"))),
+    );
+    let value = api
+        .post_form(
+            "/report",
+            &[
+                ("aid", "13662970".to_string()),
+                ("cid", "126654047".to_string()),
+                ("progress", "1248".to_string()),
+                ("csrf", "jct-token".to_string()),
+            ],
+        )
+        .await
+        .unwrap();
+    let body = value["body"].as_str().unwrap();
+    assert!(body.contains("aid=13662970"), "{body}");
+    assert!(body.contains("cid=126654047"), "{body}");
+    assert!(body.contains("progress=1248"), "{body}");
+    assert!(body.contains("csrf=jct-token"), "{body}");
+    assert_eq!(value["cookie"], "SESSDATA=secret; bili_jct=jct-token");
+    assert_eq!(value["content_type"], "application/x-www-form-urlencoded");
+
+    let rejected = api.post_form("/report-bad-csrf", &[]).await.unwrap_err();
+    assert_eq!(rejected.code, ErrorCode::AuthExpired);
+    handle.abort();
+}
+
+#[tokio::test]
+async fn reads_cookie_values_without_network() {
+    let (base, handle) = start_server().await;
+    let api = BilibiliApi::for_test(
+        base,
+        Arc::new(StaticCookie(Some("SESSDATA=secret; bili_jct=jct-token"))),
+    );
+    assert_eq!(
+        api.cookie_value("bili_jct").unwrap().as_deref(),
+        Some("jct-token")
+    );
+    assert_eq!(api.cookie_value("missing").unwrap(), None);
+
+    let anonymous = BilibiliApi::for_test(api.base_url.clone(), no_cookie());
+    assert_eq!(anonymous.cookie_value("bili_jct").unwrap(), None);
+    handle.abort();
+}
+
+#[tokio::test]
+async fn account_session_does_not_reuse_the_previous_credential_after_invalidate() {
+    let (base, handle) = start_server().await;
+    let api = BilibiliApi::for_test(
+        base,
+        Arc::new(StaticCookie(Some("SESSDATA=old; bili_jct=jct-token"))),
+    );
+    let first = api.account_session().await.unwrap();
+    let cached = api.account_session().await.unwrap();
+    assert_eq!(first.mid, cached.mid);
+
+    api.invalidate_session();
+    let second = api.account_session().await.unwrap();
+    assert_ne!(first.mid, second.mid);
     handle.abort();
 }
 

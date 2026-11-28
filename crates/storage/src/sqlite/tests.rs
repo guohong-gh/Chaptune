@@ -334,6 +334,65 @@ fn settings_are_persisted() {
 }
 
 #[test]
+fn watch_records_merge_by_latest_view_and_keep_furthest() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let make =
+        |position_ms: i64, furthest_ms: i64, viewed_at_ms: i64, source: WatchSource| WatchRecord {
+            bvid: "BV1Xdnc6jEbL".to_string(),
+            page_no: 1,
+            author_mid: Some(42),
+            title: "".to_string(),
+            author: "".to_string(),
+            cover_url: None,
+            duration_ms: 600_000,
+            position_ms,
+            furthest_ms,
+            source,
+            viewed_at_ms,
+            updated_at_ms: viewed_at_ms,
+        };
+
+    store
+        .upsert_watch_records(&[
+            WatchRecord {
+                title: "网页里的标题".to_string(),
+                author: "某 UP".to_string(),
+                cover_url: Some("https://i0.hdslb.com/bfs/archive/x.jpg".to_string()),
+                ..make(120_000, 120_000, 1_000, WatchSource::Web)
+            },
+            // 更早的软件内记录不应该覆盖网页端更新的位置。
+            make(30_000, 200_000, 900, WatchSource::App),
+        ])
+        .unwrap();
+
+    let records = store.list_watch_records(10).unwrap();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].position_ms, 120_000);
+    assert_eq!(records[0].furthest_ms, 200_000);
+    assert_eq!(records[0].source, WatchSource::Web);
+    assert_eq!(records[0].author, "某 UP");
+    assert_eq!(
+        records[0].cover_url.as_deref(),
+        Some("https://i0.hdslb.com/bfs/archive/x.jpg")
+    );
+
+    // 更新的软件内进度接管位置，但标题/UP/封面沿用历史同步结果。
+    store
+        .upsert_watch_records(&[make(480_000, 480_000, 5_000, WatchSource::App)])
+        .unwrap();
+    let records = store.list_watch_records(10).unwrap();
+    assert_eq!(records[0].position_ms, 480_000);
+    assert_eq!(records[0].furthest_ms, 480_000);
+    assert_eq!(records[0].source, WatchSource::App);
+    assert_eq!(records[0].title, "网页里的标题");
+    assert_eq!(records[0].author_mid, Some(42));
+
+    assert_eq!(store.list_watch_records_by_mid(42, 10).unwrap().len(), 1);
+    assert!(store.list_watch_records_by_mid(7, 10).unwrap().is_empty());
+    store.integrity_check().unwrap();
+}
+
+#[test]
 fn file_database_survives_reopen() {
     let dir = std::env::temp_dir().join(format!(
         "chaptune-storage-test-{}-{}",

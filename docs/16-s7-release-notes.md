@@ -1,9 +1,9 @@
 # Chaptune（聆章）— S7 发布说明
 
-- 文档版本：v0.1
-- 日期：2026-11-04
+- 文档版本：v0.2（CR-08 自用构建）
+- 日期：2026-11-04；2026-11-27（CR-08：`0.1.0` 改为本机自用构建，见 §8）
 - 阶段：S7
-- 状态：**待发布（BLOCKED）；`0.1.0` 不可发布、未打 tag、未对外分发**
+- 状态：**待发布（BLOCKED）；`0.1.0` 按 CR-08 为本机自用构建：不发布、不打 tag、不对外分发**
 - 关联：`CHANGELOG.md`、`docs/change-requests.md`、`docs/02-traceability.md`、`docs/13-test-plan.md`、`README.md`、`CONTRIBUTING.md`
 - 说明：本文件定义 `0.1.0` 的发布内容、验证方式与发布门禁；发布状态以 `docs/change-requests.md` 与 S6 验收证据为准。
 
@@ -38,6 +38,8 @@ node scripts/local-check.mjs          # 全量：lint、测试、覆盖率（≥
 
 ## 4. 发布阻塞项
 
+> 2026-11-27 注：`0.1.0` 已按 `CR-08` 改为本机自用构建（见 §8）。下表门禁保持“未关闭”，不执行 §5 发布步骤，也不得据本文件宣称可发布。
+
 | 阻塞项 | 来源 | 当前状态 | 关闭条件 |
 |---|---|---|---|
 | 真实登录过期/撤销、真实账号完整 Cookie/跨域复核、系统休眠/恢复、真实 403/410/412、权限/无音频/畸形 JSON/WBI 映射 | CR-02 条件 | 部分条件通过与局部补证，仍待 S6 独立复核 | 逐项在 S6 复测并留证据，不得口头豁免 |
@@ -70,3 +72,19 @@ node scripts/local-check.mjs          # 全量：lint、测试、覆盖率（≥
 ## 7. 已知限制
 
 见 `CHANGELOG.md` 的 Known limitations 与 `docs/change-requests.md` 的未决 CR 候选；两者是发布限制的唯一来源，本文件不重复展开。
+
+自用构建（CR-08）额外保留以下未验证项，未经用户在本机确认前不得视为通过：
+
+- 账号态六接口（关注列表、UP 空间视频、收藏夹列表/内容、稍后再看、历史）只在 fixture/mock 层验证，未用真实 Cookie 对线上接口冒烟；WBI 签名是否被现网接受未知。
+- 托盘菜单、双击恢复、置顶开关在真实窗口中的行为未手工点验；单实例提示仅在代码层实现。
+- 封面缩略图 `@160w_100h_1c.webp` 已验证（2026-11-28）；早期裂图是 WebView2 Referer 触发 hdslb 403，已由页面 `no-referrer` 修复。
+
+## 8. 自用构建（CR-08，2026-11-27）
+
+- 定位：`0.1.0` 仅本人 Windows 本机自用，不对外分发；不执行 §5，不改 `CHANGELOG.md` 为已发布，不打 tag。
+- 验收口径：`node scripts/local-check.mjs` 全量通过（lint、前端测试、覆盖率 ≥60%、构建、fmt、clippy `-D warnings`、`cargo test --workspace`），并保留本轮针对性证据。
+- 本轮证据：
+  - `docs/evidence/s6-cr04/no-media-scan-2026-11-27.json`（`ok=true`：`mediaFiles=[]`、`existingCacheDirs=[]`、无敏感串）；
+  - 前端覆盖率 80.57%（语句/行），生产构建产物 `dist/assets/index-*.js` 271.90 kB / gzip 83.44 kB；
+  - 变更范围与验证矩阵见 `docs/19-feed-desktop-implementation.md`。
+- §4 门禁未关闭：真实 Cookie 冒烟、干净 VM、人工 B-13～B-15、mock E2E 复跑（缺 `msedgedriver`）仍为待办；自用构建不因此宣称“发布通过”。

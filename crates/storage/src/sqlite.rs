@@ -4,11 +4,11 @@ use std::sync::Mutex;
 use chaptune_core::{
     ids::playlist_id, AppError, ErrorCode, LibraryVideo, MetadataStore, MoveDirection, Playlist,
     PlaylistDetail, PlaylistItem, ResolvedVideo, SavedTrack, Settings, Track, TrackStrategy, Video,
-    VideoDetail,
+    VideoDetail, WatchRecord, WatchSource,
 };
 use rusqlite::{params, Connection, OptionalExtension};
 
-const CURRENT_SCHEMA_VERSION: i64 = 2;
+const CURRENT_SCHEMA_VERSION: i64 = 3;
 
 pub struct SqliteStore {
     conn: Mutex<Connection>,
@@ -144,6 +144,33 @@ impl SqliteStore {
                 CREATE INDEX IF NOT EXISTS idx_playlist_items_order
                     ON playlist_items (playlist_id, position, added_at_ms);
                 PRAGMA user_version = 2;",
+            )
+            .map_err(storage_error)?;
+            tx.commit().map_err(storage_error)?;
+        }
+        if version < 3 {
+            let tx = conn.transaction().map_err(storage_error)?;
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS watch_records (
+                    bvid             TEXT    NOT NULL,
+                    page_no          INTEGER NOT NULL CHECK (page_no >= 1),
+                    author_mid       INTEGER,
+                    title            TEXT    NOT NULL,
+                    author           TEXT    NOT NULL,
+                    cover_url        TEXT,
+                    duration_ms      INTEGER NOT NULL CHECK (duration_ms >= 0),
+                    position_ms      INTEGER NOT NULL CHECK (position_ms >= 0),
+                    furthest_ms      INTEGER NOT NULL CHECK (furthest_ms >= 0),
+                    source           TEXT    NOT NULL,
+                    viewed_at_ms     INTEGER NOT NULL,
+                    updated_at_ms    INTEGER NOT NULL,
+                    PRIMARY KEY (bvid, page_no)
+                );
+                CREATE INDEX IF NOT EXISTS idx_watch_records_viewed
+                    ON watch_records (viewed_at_ms DESC);
+                CREATE INDEX IF NOT EXISTS idx_watch_records_mid
+                    ON watch_records (author_mid, viewed_at_ms DESC);
+                PRAGMA user_version = 3;",
             )
             .map_err(storage_error)?;
             tx.commit().map_err(storage_error)?;
@@ -682,6 +709,108 @@ impl MetadataStore for SqliteStore {
         Ok(detail)
     }
 
+    fn upsert_watch_records(&self, records: &[WatchRecord]) -> Result<(), AppError> {
+        if records.is_empty() {
+            return Ok(());
+        }
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| storage_error("lock poisoned"))?;
+        let tx = conn.transaction().map_err(storage_error)?;
+        for record in records {
+            tx.execute(
+                "INSERT INTO watch_records
+                    (bvid, page_no, author_mid, title, author, cover_url, duration_ms,
+                     position_ms, furthest_ms, source, viewed_at_ms, updated_at_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+                 ON CONFLICT(bvid, page_no) DO UPDATE SET
+                    author_mid = COALESCE(excluded.author_mid, watch_records.author_mid),
+                    title = CASE WHEN excluded.source = 'web' AND excluded.title <> ''
+                                 THEN excluded.title
+                                 WHEN watch_records.title = ''
+                                 THEN excluded.title
+                                 ELSE watch_records.title END,
+                    author = CASE WHEN excluded.author <> ''
+                                  THEN excluded.author ELSE watch_records.author END,
+                    cover_url = COALESCE(excluded.cover_url, watch_records.cover_url),
+                    duration_ms = MAX(watch_records.duration_ms, excluded.duration_ms),
+                    position_ms = CASE WHEN excluded.viewed_at_ms >= watch_records.viewed_at_ms
+                                       THEN excluded.position_ms
+                                       ELSE watch_records.position_ms END,
+                    furthest_ms = MAX(watch_records.furthest_ms, excluded.furthest_ms),
+                    source = CASE WHEN excluded.viewed_at_ms >= watch_records.viewed_at_ms
+                                  THEN excluded.source ELSE watch_records.source END,
+                    viewed_at_ms = MAX(watch_records.viewed_at_ms, excluded.viewed_at_ms),
+                    updated_at_ms = MAX(watch_records.updated_at_ms, excluded.updated_at_ms)",
+                params![
+                    record.bvid,
+                    i64::from(record.page_no),
+                    record.author_mid,
+                    record.title,
+                    record.author,
+                    record.cover_url,
+                    record.duration_ms,
+                    record.position_ms,
+                    record.furthest_ms,
+                    record.source.as_str(),
+                    record.viewed_at_ms,
+                    record.updated_at_ms,
+                ],
+            )
+            .map_err(storage_error)?;
+        }
+        tx.commit().map_err(storage_error)?;
+        Ok(())
+    }
+
+    fn list_watch_records(&self, limit: u32) -> Result<Vec<WatchRecord>, AppError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| storage_error("lock poisoned"))?;
+        let limit = i64::from(limit.clamp(1, 500));
+        let mut stmt = conn
+            .prepare(
+                "SELECT bvid, page_no, author_mid, title, author, cover_url, duration_ms,
+                        position_ms, furthest_ms, source, viewed_at_ms, updated_at_ms
+                 FROM watch_records
+                 ORDER BY viewed_at_ms DESC, bvid ASC
+                 LIMIT ?1",
+            )
+            .map_err(storage_error)?;
+        let rows = stmt
+            .query_map(params![limit], map_watch_record)
+            .map_err(storage_error)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(storage_error)
+    }
+
+    fn list_watch_records_by_mid(
+        &self,
+        mid: i64,
+        limit: u32,
+    ) -> Result<Vec<WatchRecord>, AppError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| storage_error("lock poisoned"))?;
+        let limit = i64::from(limit.clamp(1, 500));
+        let mut stmt = conn
+            .prepare(
+                "SELECT bvid, page_no, author_mid, title, author, cover_url, duration_ms,
+                        position_ms, furthest_ms, source, viewed_at_ms, updated_at_ms
+                 FROM watch_records
+                 WHERE author_mid = ?1
+                 ORDER BY viewed_at_ms DESC, bvid ASC
+                 LIMIT ?2",
+            )
+            .map_err(storage_error)?;
+        let rows = stmt
+            .query_map(params![mid, limit], map_watch_record)
+            .map_err(storage_error)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(storage_error)
+    }
+
     fn integrity_check(&self) -> Result<(), AppError> {
         let conn = self
             .conn
@@ -712,6 +841,23 @@ impl MetadataStore for SqliteStore {
         }
         Ok(())
     }
+}
+
+fn map_watch_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<WatchRecord> {
+    Ok(WatchRecord {
+        bvid: row.get(0)?,
+        page_no: row.get::<_, i64>(1)? as u32,
+        author_mid: row.get(2)?,
+        title: row.get(3)?,
+        author: row.get(4)?,
+        cover_url: row.get(5)?,
+        duration_ms: row.get(6)?,
+        position_ms: row.get(7)?,
+        furthest_ms: row.get(8)?,
+        source: WatchSource::parse(&row.get::<_, String>(9)?),
+        viewed_at_ms: row.get(10)?,
+        updated_at_ms: row.get(11)?,
+    })
 }
 
 fn map_track(row: &rusqlite::Row<'_>) -> rusqlite::Result<Track> {

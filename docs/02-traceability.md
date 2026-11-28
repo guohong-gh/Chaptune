@@ -1,8 +1,8 @@
 # Chaptune（聆章）— S1 需求追踪矩阵（初版）
 
-- 文档版本：v0.6（S1 基线 + S3 设计落点 + S4 任务 + S5 结果 + S6 进展 + CR-04）
-- 日期：2026-10-22（基线）；2026-10-24（门禁/S3/S4/S5 回填）；2026-10-26（S6 本机证据回填）；2026-10-27（MSI/Range、真实账号与 CR-04 基础版回填）
-- 状态：**S1 已冻结；S3 设计落点、S4 任务、S5 自测结果与 S6 本机进展已回填；CR-04 基础版功能实现与自动化自测完成，人工 B-13～B-15 未执行；S6 独立验收未完成；`CR-02` 仍开放**（AI 自检；PO 于 2026-10-24 授权继续开发第一版；用户于 2026-10-27 批准 CR-04）
+- 文档版本：v0.9（S1 基线 + S3 设计落点 + S4 任务 + S5 结果 + S6 进展 + CR-04 + CR-06/07/08/09/10/11/12/13 增量）
+- 日期：2026-10-22（基线）；2026-10-24（门禁/S3/S4/S5 回填）；2026-10-26（S6 本机证据回填）；2026-10-27（MSI/Range、真实账号与 CR-04 基础版回填）；2026-11-27（CR-06/07/08 多来源与桌面常驻增量，见 §11）；2026-11-27（CR-09 个人中心与托盘状态，见 §12）；2026-11-27（CR-10 扫码登录，见 §13）；2026-11-28（CR-11/CR-12 观看记录与回写、CR-13 运行状态仪表盘，见 §14）
+- 状态：**S1 已冻结；S3 设计落点、S4 任务、S5 自测结果与 S6 本机进展已回填；CR-04 基础版功能实现与自动化自测完成，人工 B-13～B-15 未执行；S6 独立验收未完成；`CR-02` 仍开放；`0.1.0` 按 CR-08 为自用构建，不做公开发布**（AI 自检；PO 于 2026-10-24 授权继续开发第一版；用户于 2026-10-27 批准 CR-04、2026-11-27 批准 CR-06/07/08/09/10）
 - 用途：把 FR/NFR 映射到可执行验收标准（AC）；S3/S4/S5/S6 在本文件追加设计落点、任务编号、测试用例与执行结果。
 - 说明：本文件不包含架构设计或代码。验收方法中的真实视频/账号信息在 S2 选定并脱敏记录。
 
@@ -328,6 +328,13 @@
 | FR-20 | Must | AC-22, AC-24 | storage/service 集成 + 前端 + 文件扫描 |
 | FR-21 | Must | AC-23 | storage/service 集成 + 前端 |
 | FR-22 | Must | AC-24 | 前端状态机 + mock E2E |
+| FR-23 | Must | AC-25 | adapters fixture 单测 + 前端 `FeedView` 测试；真实 Cookie 冒烟未做 |
+| FR-24 | Must | AC-26 | 前端开关/App 集成测试；托盘与置顶交互需手工验证 |
+| FR-25 | Must | AC-27 | adapter nav fixture + service 缓存/回退 + `AccountView.test.tsx` |
+| FR-26 | Must | AC-28 | `top_tooltip` 单测 + 窗口 EXSTYLE 实测；托盘勾选待手工点验 |
+| FR-27 | Must | AC-29 | passport fixture 单测 + Cookie 提取 + `QrLoginPanel` 4 项 + 真实二维码实测 |
+| FR-28 | Should | AC-30 | adapter 历史进度解析、storage 合并单测、service 回写节流/只进不退单测、`FeedView` 历史/UP 测试；真实历史同步与账号回写待页面实测 |
+| FR-29 | Should | AC-31 | `resources` 进程树单测、`ResourceDashboard` 组件测试、真实 exe 采样实测 |
 
 ### 2.2 非功能需求
 
@@ -382,15 +389,22 @@
 | AC-22 | FR-20, FR-22, NFR-15, NFR-16 | storage/service + 前端 + 扫描 | S5/S6 |
 | AC-23 | FR-21, NFR-15 | storage/service + 前端 | S5/S6 |
 | AC-24 | FR-22, FR-10, FR-06, NFR-14, NFR-16 | 前端状态机 + mock E2E | S5/S6 |
+| AC-25 | FR-23, NFR-14, NFR-16 | adapters fixture + 前端 + 网络捕获 | S6 |
+| AC-26 | FR-24, NFR-06 | 前端 + 托盘/置顶人工 | S6 |
+| AC-27 | FR-25, NFR-07, NFR-16 | 单测 + 前端组件 + 页面实测 | S5/S6 |
+| AC-28 | FR-26, NFR-06 | bin 单测 + Win32 窗口样式实测 | S5/S6 |
+| AC-29 | FR-27, NFR-01, NFR-09 | adapter fixture + 前端组件 + 页面实测 | S5/S6 |
+| AC-30 | FR-28 | adapter/storage/service 单测 + `FeedView` + 页面实测 | S6 |
+| AC-31 | FR-29 | Rust 进程树单测 + `ResourceDashboard` 组件测试 + exe 实测 | S6 |
 
 ## 4. 覆盖率与孤儿检查（S1 初版）
 
 | 检查项 | 结果 |
 |---|---|
-| Must FR 总数 / 有 AC 的数量 | 22 / 22（100%；含 CR-04 的 FR-19～FR-22） |
+| Must FR 总数 / 有 AC 的数量 | 27 / 27（100%；含 CR-04 的 FR-19～FR-22、CR-06/07 的 FR-23～FR-24、CR-09 的 FR-25～FR-26、CR-10 的 FR-27） |
 | Must NFR 总数 / 有 AC 的数量 | 16 / 16（100%） |
 | Should NFR 总数 / 有 AC 的数量 | 4 / 4（100%） |
-| AC 总数 / 有需求映射的数量 | 24 / 24（100%；含 CR-04 的 AC-21～AC-24） |
+| AC 总数 / 有需求映射的数量 | 31 / 31（100%；含 CR-04 的 AC-21～AC-24、CR-06/07/09/10 的 AC-25～AC-29、CR-11 的 AC-30、CR-13 的 AC-31） |
 | 孤儿需求（无 AC） | 0 |
 | 孤儿验收标准（无需求） | 0 |
 
@@ -407,7 +421,7 @@
 
 | 门禁项 | 结果 |
 |---|---|
-| 每条 Must 需求都有可测试的验收方法 | 通过（22 FR + 16 Must NFR 全部映射） |
+| 每条 Must 需求都有可测试的验收方法 | 通过（27 FR + 16 Must NFR 全部映射） |
 | 追踪矩阵无孤儿需求 | 通过（0） |
 | 追踪矩阵无孤儿验收标准 | 通过（0） |
 | 四个指定异常场景均有 AC | 通过（AC-04/AC-10） |
@@ -583,7 +597,7 @@
 | T-36 | 部分（CR-04 前 3/3；本轮未复跑） | 原生真实网络 E2E 6 次连续通过；mock E2E 3/3 通过（CR-04 前证据，`docs/evidence/s6-mock-e2e/summary.json`）；CR-04 后因缺 `msedgedriver` 未复跑 |
 | T-37 | 部分 | 公开视频解析/播放/seek 通过；跨域 Cookie 代理哨兵通过；真实账号登录/解析/播放/自动下一段通过，媒体上游无 Cookie；SESSDATA 过期/撤销用户本机确认（条件通过）；私密/付费/地区（无样本/未测）、完整 Cookie/重定向待 S6 |
 | T-38 | 完成（本机） | 10 分钟 soak 后退出：WebView2 四个媒体缓存目录缺失、TEMP 无媒体、日志无敏感串；干净 VM 待 S6 |
-| T-39 | 部分（性能/覆盖率已过；CI/VM 待办） | workspace 行覆盖率 83.07%、核心 crate 均 ≥80%、前端 80.81%；release 构建、干净构建 128.7s、本机安装、Rust Windows target OSV 审计 0 漏洞；seek p95 538ms 已过；CI 实跑、干净 VM 待 S6/S7 |
+| T-39 | 部分（性能/覆盖率已过；VM/发布验收待办） | workspace 行覆盖率 83.07%、核心 crate 均 ≥80%、前端 80.81%（2026-11-27 自用构建复跑：46 项测试 / 80.57%）；release 构建、干净构建 128.7s、本机安装、Rust Windows target OSV 审计 0 漏洞；seek p95 538ms 已过；干净 VM 待办；`.github/workflows` 已于 2026-11-27 移除，CI 实跑不再作为门禁（CR-08） |
 | T-44 storage/service 自动化 | 完成 | schema v1→v2、重解析保留/缺失不可用、歌单 CRUD/排序/重复忽略、服务编排；`cargo test --workspace` 78 测试通过 |
 | T-45 前端/mock 自动化 | 部分（前端完成；mock 未复跑；人工待执行） | 前端 41 测试通过；收藏/重命名边界/歌单/加入歌单/收藏与歌单队列自动下一首/首段上一段回到开头/下一首播放前不预取/不可用收藏操作测试；mock 全链路本轮未复跑（缺 msedgedriver）；人工 B-13～B-15 未执行 |
 
@@ -626,11 +640,11 @@
 | TC-27 soak | 通过（本机） | 41 ticks、17 seeks、7 switches；2 次结尾 `ended`/2 次结束恢复为预期；0 WARN/ERROR/panic/upstream_failed；扫描 `ok=true` |
 | TC-28 覆盖率 | 通过 | Rust 78 测试/workspace 行 83.07%；core 93.42%、adapters 93.51%、proxy 87.48%、storage 90.28%、app 84.18%；前端 41 测试/80.81%（App.tsx 66.33%） |
 | TC-29 E2E/安装 | 部分 | 原生真实网络 E2E 连续 6 次、性能路径 25 次成功、CR-04 前 mock 全链路 3 次；最新 NSIS 安装/启动/关闭/卸载冒烟通过且退出缓存为 0（`docs/evidence/s6-installer/nsis-smoke.json`）；MSI per-user 静默安装/启动/关闭/卸载冒烟通过且退出缓存为 0（`docs/evidence/s6-installer/msi-smoke.json`，per-machine 需管理员）；干净 Windows 10/11 VM 安装/卸载待 S6 |
-| TC-30 干净构建/审计 | 部分 | release/NSIS/MSI 本机构建与安装冒烟通过；干净构建 128.7s（≤30min）；Rust Windows target OSV 审计 0 漏洞；GitHub CI 实跑、干净 VM 待 S6/S7 |
+| TC-30 干净构建/审计 | 部分 | release/NSIS/MSI 本机构建与安装冒烟通过；干净构建 128.7s（≤30min）；Rust Windows target OSV 审计 0 漏洞；干净 VM 待办；`.github/workflows` 已删除，CI 实跑不再作为门禁（CR-08） |
 | TC-31 收藏/重解析 | 自动化通过；人工未执行 | storage/service 覆盖收藏/取消收藏、重启持久化、v1→v2、重解析调和、缺失 `available=false`；前端收藏页/队列测试；人工 B-13 待用户本机执行 |
 | TC-32 歌单 CRUD/排序/播放全部 | 自动化通过；人工未执行 | storage 覆盖创建/重命名/删除/添加/移除/排序/重复忽略/缺失保留；前端歌单页/加入歌单/播放全部测试；人工 B-14 待用户本机执行 |
 | TC-33 分段重命名 | 自动化通过；人工未执行 | storage/service 覆盖显示名持久化、原始标题保留、空名恢复；前端对话框/列表/播放条测试；人工 B-15 待用户本机执行 |
-| TC-34 活动队列/不落盘 | 自动化部分通过；人工未执行 | 前端队列测试与 mock E2E 覆盖自动下一首；新增功能只写 SQLite；最终文件/敏感串扫描待本轮复跑 |
+| TC-34 活动队列/不落盘 | 自动化部分通过；人工未执行 | 前端队列测试与 mock E2E 覆盖自动下一首；新增功能只写 SQLite；2026-11-27 文件/敏感串扫描复跑 `ok=true`（`docs/evidence/s6-cr04/no-media-scan-2026-11-27.json`） |
 | TC-23 真实登录/权限 | 部分（真实登录/播放/SESSDATA 已补证） | 跨域 Cookie 代理哨兵通过（假 Cookie：API `cookie_present=true`、媒体上游 `upstream_cookie_present=false`；见 `docs/15` §4.4.4）；2026-10-27 真实账号诊断：首次 nav 在 Cookie 已存在时 `api_code=-101`/`is_login=false`，重新保存后 `api_code=0`/`is_login=true`；view/player/playurl 均 0；媒体上游 206 且无 Cookie；解析 6 章、播放/自动下一段通过；见 `docs/15` §4.4.7 与 `docs/evidence/s6-real-account/diagnostics-summary.json`；SESSDATA 过期/撤销已由用户本机确认（退出后校验不通过、重新登录后通过；无日志/截图，见 `sessdata-revocation.json`）；私密/付费/地区无样本/未测，完整 Cookie/重定向仍待用户本机执行；不得在聊天中提供 SESSDATA/Cookie |
 | TC-24 休眠/恢复 | 未执行 | 需真机休眠/恢复测试 |
 | TC-25 真实 403/410/412 | 未执行 | mock 已覆盖；真实过期流一次重试仍待真机 |
@@ -641,7 +655,129 @@
 1. 用户在本机完成 TC-23/24/25/26，回填脱敏证据；跨域代理哨兵、真实账号登录/播放/自动下一段、SESSDATA 过期/撤销已完成；私密/付费/地区无样本/未测（需 CR 或样本），完整 Cookie/重定向仍需复核；不得在聊天中粘贴 Cookie/SESSDATA。
 2. 用户在本机完成 CR-04 的 B-13～B-15（收藏/歌单/重命名与队列），回填脱敏截图/结果；AI 自动化测试只能作为证据，不能替代人工验收。
 3. 完成 TC-29 干净 Windows 10/11 VM 安装/卸载/启动（mock 3 次、NSIS/MSI 本机冒烟已完成）。
-4. 完成 TC-30 GitHub CI 实跑与干净 VM 安装/卸载/启动；干净构建与 Rust Windows target 审计已完成。
+4. 完成 TC-30 干净 VM 安装/卸载/启动；`.github/workflows` 已删除，CI 实跑不再作为门禁（CR-08）；干净构建与 Rust Windows target 审计已完成。
 5. 在干净参考机/VM 复测性能，确认 seek p95 与启动/首帧在参考环境仍达标。
 6. 全部 Must AC、`CR-02` 条件与 CR-04 人工门禁关闭后，才可评估 `0.1.0` 发布；当前禁止 tag/分发安装包。
+
+## 11. 0.1.0-local 增量（CR-06/CR-07/CR-08，2026-11-27）
+
+本节只记录自用构建新增的追踪与证据，不改写 §10 的历史门禁状态；`0.1.0` 按 CR-08 不进入公开发布。
+
+### 11.1 新增需求与验收
+
+| FR | 优先级 | 验收 | 验证方式 |
+|---|---|---|---|
+| FR-23 账号态来源浏览 | Must | AC-25 | adapters fixture 单测 + 前端 `FeedView` 测试；真实 Cookie 冒烟未做 |
+| FR-24 桌面常驻形态 | Must | AC-26 | 前端开关/App 集成测试；托盘与置顶交互需手工验证 |
+
+| AC | 关联需求 | 通过条件 |
+|---|---|---|
+| AC-25 | FR-23, NFR-14, NFR-16 | 四个来源均可分页列出；点击条目开始播放且不切换视图；列表不写库、不落盘封面/音频；一次动作一次列表请求；失效条目（无 bvid/非 B 站封面）被剔除 |
+| AC-26 | FR-24, NFR-06 | 置顶开关生效并持久化；托盘可显示/隐藏/退出；关闭窗口隐藏到托盘；第二个实例被拒绝并提示；无托盘时窗口仍可关闭 |
+
+### 11.2 新增任务与用例
+
+| 编号 | 状态 | 证据/剩余条件 |
+|---|---|---|
+| T-40 账号态来源 | 完成（自动化） | `crates/adapters/src/bilibili/{feed,wbi,md5}.rs`、`feed/tests.rs`；六个 feed 命令；`FeedView.test.tsx` 5 项 |
+| T-41 桌面常驻 | 完成（自动化） | `src-tauri/src/main.rs` 托盘/置顶/单实例；`Sidebar` 两个开关；`App.test.tsx` 13 项 |
+| T-42 local-check 全量 | 完成 | `docs/evidence/s7/local-check-2026-11-27.txt`：7/7 PASS（lint、测试、覆盖率、构建、fmt、clippy `-D warnings`、cargo test） |
+| TC-35 账号态来源 | 自动化通过；真实冒烟未做 | fixture 覆盖收藏夹/稍后再看/关注解析与 WBI 签名向量；线上六接口未用真实 Cookie 请求 |
+| TC-36 托盘/置顶/单实例 | 自动化部分通过；手工未做 | 前端开关、命令注册与单实例代码路径；真实托盘菜单/双击恢复未点验 |
+
+### 11.3 证据与未验证项
+
+- 无媒体扫描：`docs/evidence/s6-cr04/no-media-scan-2026-11-27.json`（`ok=true`：`mediaFiles=[]`、`existingCacheDirs=[]`、无敏感串）。
+- 前端：46 项测试通过；覆盖率语句/行 80.57%；`npm run lint`、`npm run build` 通过。
+- Rust：`cargo test --workspace` 通过；`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings` 通过；行覆盖率未在本轮复测，沿用 S6 基线 83.07%。
+- 已知未验证：真实 Cookie 下六接口、WBI 现网接受度、托盘/置顶交互、`@160w_100h_1c.webp` 封面语法（2026-11-28 已实测，20/20 加载）、`msedgedriver` 缺失导致 mock E2E 未复跑。
+
+## 12. 0.1.0-local 增量（CR-09 个人中心与托盘状态，2026-11-27）
+
+### 12.1 新增需求与验收
+
+| FR | 优先级 | 验收 | 验证方式 |
+|---|---|---|---|
+| FR-25 个人中心 | Must | AC-27 | adapter nav 解析 fixture、service 缓存/回退单测、`AccountView.test.tsx` 5 项、App 入口测试 |
+| FR-26 托盘置顶状态 | Must | AC-28 | `top_tooltip` 单测、置顶开关实测（WS_EX_TOPMOST True→False→True）、托盘菜单勾选待手工点验 |
+
+| AC | 关联需求 | 通过条件 |
+|---|---|---|
+| AC-27 | FR-25, NFR-07, NFR-16 | 侧栏账号卡可进个人中心；展示昵称/UID/头像/登录态/校验时间；四来源标记可用性；无 Cookie 不发 nav；5 分钟缓存；失败回退并标 stale；头像仅 https hdslb，失败回退首字母；Cookie 明文不出现 |
+| AC-28 | FR-26, NFR-06 | 托盘「窗口置顶」勾选=置顶中；tooltip 显示置顶中/未置顶；界面开关与托盘双向同步；无托盘不 panic |
+
+### 12.2 新增任务与用例
+
+| 编号 | 状态 | 证据/剩余条件 |
+|---|---|---|
+| T-46 账号档案后端 | 完成（自动化） | `core::AccountProfile`；`auth::account_profile`/`normalize_face_url`；service 5 分钟缓存与 stale 回退；`get_account_profile` 命令 |
+| T-47 个人中心前端 | 完成（自动化） | `AccountView`、侧栏账号卡、`account` 视图；`AccountView.test.tsx` 5 项、`App.test.tsx` 入口用例 |
+| T-48 托盘置顶状态 | 完成（自动+实测） | `CheckMenuItem` 勾选、`sync_tray_top`、tooltip 单测；窗口 EXSTYLE 实测 True→False→True |
+| T-49 校验与文档 | 完成 | `local-check` 7/7 PASS（2026-11-27）；文档 01/02/06/11/20 与 CHANGELOG 回写 |
+| TC-37 个人中心 | 自动化通过；真实头像未验 | nav fixture 覆盖登录/匿名/网络失败；头像 https 改写单测；真实登录态头像需本机 Cookie |
+| TC-38 托盘状态 | 自动化与窗口状态通过；菜单勾选手工未做 | tooltip 文案单测；置顶开关实测；托盘菜单勾选态需用户点验 |
+
+### 12.3 证据与未验证项
+
+- 前端 52 项测试通过；`npm run lint`、`npx tsc -b`、`npm run build` 通过（`dist/assets/index-eNWMIeqC.js` 275.96 kB / gzip 84.53 kB）。
+- Rust `cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo fmt --all` 通过。
+- `node scripts/local-check.mjs` 7/7 PASS（2026-11-27）。
+- 置顶实测：初始 `WS_EX_TOPMOST=True`，界面开关关闭后 `False`，再开 `True`。
+- 已知未验证：真实 Cookie 下昵称/UID/头像展示；托盘菜单勾选态肉眼确认；头像图床 403/防盗链回退仅有代码兜底。
+
+## 13. 0.1.0-local 增量（CR-10 扫码登录，2026-11-27）
+
+### 13.1 新增需求与验收
+
+| FR | 优先级 | 验收 | 验证方式 |
+|---|---|---|---|
+| FR-27 扫码登录 | Must | AC-29 | passport generate/poll fixture 单测、Cookie 提取单测、`QrLoginPanel.test.tsx` 4 项、真实二维码渲染实测 |
+
+| AC | 关联需求 | 通过条件 |
+|---|---|---|
+| AC-29 | FR-27, NFR-01, NFR-09 | 点“扫码登录”生成 https 二维码；轮询显示未扫描/待确认/失效；成功后 Cookie 写入凭据库并刷新档案；凭据不出后端、不落日志；空或非法 key 不发请求 |
+
+### 13.2 新增任务与用例
+
+| 编号 | 状态 | 证据/剩余条件 |
+|---|---|---|
+| T-50 扫码登录后端 | 完成（自动化） | `bilibili::auth::login_qrcode`/`poll_login_qrcode`/`cookie_from_login_url`；passport 独立 host；`start_qr_login`/`poll_qr_login` 命令；service 确认后写 vault 并清档案缓存 |
+| T-51 扫码登录前端 | 完成（自动化 + 实测） | `QrLoginPanel`（SVG 二维码、2s 轮询、四种状态、过期刷新）；`AuthPanel`/`AccountView` 透传；`App` 确认后刷新档案 |
+| TC-39 扫码登录 | 自动化通过；真实扫码未验 | 4 项组件测试、adapter 6 项、service 3 项；exe 内实测 passport 请求成功且二维码可见 |
+
+### 13.3 证据与未验证项
+
+- adapters 49 项、app 14 项、前端 14 文件 56 项；`node scripts/local-check.mjs` 7/7 PASS（2026-11-27）。
+- 构建：`dist/assets/index-yEYC4pLI.js` 304.32 kB / gzip 95.33 kB（新增 `qrcode` 依赖），CSS 23.65 kB。
+- 实测：debug exe 点“扫码登录”后 `/x/passport-login/web/qrcode/generate` 返回成功，页面渲染二维码并显示“请使用 B 站手机 App 扫码”。
+- 已知未验证：手机实际扫码与确认（需用户本人操作）；passport 域风控/UA 差异；二维码自然过期后的真实回退（仅单测覆盖 `86038`）。
+
+## 14. 0.1.0-local 增量（CR-13 运行状态仪表盘，2026-11-28）
+
+### 14.1 新增需求与验收
+
+| 需求 | 优先级 | 验收 | 验证方式 |
+|---|---|---|---|
+| FR-29 运行状态仪表盘 | Should | AC-31 | `resources` 进程树单测、`ResourceDashboard` 3 项组件测试、debug exe 实际采样 |
+
+**AC-31 本机资源仪表盘**
+
+- 步骤：打开侧栏「运行状态」，确认每秒更新；核对 CPU、工作集内存、进程树（主进程 + WebView2 子进程）、磁盘读写、运行时长；点「暂停」后数值不再变化，点「继续」恢复；把窗口收进托盘后不再触发采样；模拟命令失败时保留上次数据并出现「重试」。
+- 通过条件：数值来自本进程树而非系统总量；CPU 按整机逻辑核心归一化；内存显示占整机比例；60 秒趋势可见；暂停/隐藏不采样；失败可恢复；页面明确标注不采集网络/GPU。
+- 工具/层级：Rust 单测 + 前端组件测试 + debug exe 实测。
+
+### 14.2 新增任务与用例
+
+| 编号 | 状态 | 证据/剩余条件 |
+|---|---|---|
+| T-52 资源采样后端 | 完成（自动化 + 实测） | `src-tauri/src/resources.rs`：后台每秒采样、主进程 + 后代进程归集、CPU 归一化、磁盘总量差值；`get_resource_stats` 命令；2 项进程树单测 |
+| T-53 运行状态页 | 完成（自动化 + 实测） | `ResourceDashboard.tsx`：CPU/内存摘要、进程树/磁盘/采样卡、60 秒趋势、暂停/刷新、失败重试；`Sidebar` 应用组入口；`App.test.tsx` 验证侧栏点击后进入页面 |
+| TC-40 资源仪表盘 | 自动化通过；真实 exe 已点验 | `ResourceDashboard.test.tsx` 3 项；debug exe 实测 `processCount=8`、`webviewProcessCount=6`、内存约 495 MB（主 63 / 子 431）、页面每秒刷新；暂停 3.2 秒后采样时间不变，点「继续」恢复刷新 |
+
+### 14.3 证据与未验证项
+
+- 采样实现使用 `sysinfo 0.33.1`；CPU 为进程树合计后除以逻辑核心数，内存为工作集，磁盘为两次采样的累计读写差值。
+- 真实 exe 实测：侧栏入口可打开，页面显示 CPU 1.2%、495 MB 工作集（主 63 MB / 子 431 MB）、8 个进程（6 个 WebView2）、磁盘读写 889 KB/s 与 60 秒趋势；CPU 峰值 1.8%，动态纵轴生效。
+- 完整门禁 `node scripts/local-check.mjs` 7/7 PASS；前端 16 文件 67 项（含 App 侧栏入口集成测试），覆盖率 80.07%；Rust 全 workspace 通过（clippy `-D warnings` 无告警）。
+- 已知限制：不采集网络与 GPU（Windows 逐进程网络/GPU 口径不稳定）；采样线程每秒枚举进程，低频后台开销未做长期功耗测量；窗口隐藏跳过采样由 `document.visibilityState` 控制，未单独做托盘隐藏的长时间计时验证。
 

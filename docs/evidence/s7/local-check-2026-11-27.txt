@@ -1,0 +1,347 @@
+
+[1/7] frontend lint: npm run lint
+
+> chaptune@0.1.0 lint
+> eslint .
+
+[1/7] PASS frontend lint
+
+[2/7] frontend test: npm test
+
+> chaptune@0.1.0 test
+> vitest run
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mF:/vibeCoding/Chaptune[39m
+
+ [32m✓[39m src/lib/format.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/lib/api.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m src/components/ErrorBanner.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[33m 464[2mms[22m[39m
+   [33m[2m✓[22m[39m ErrorBanner[2m > [22mrenders the message and code and invokes retry [33m 453[2mms[22m[39m
+ [32m✓[39m src/components/PlayerBar.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 569[2mms[22m[39m
+   [33m[2m✓[22m[39m PlayerBar[2m > [22mrenders the current track and controls [33m 487[2mms[22m[39m
+ [32m✓[39m src/components/FeedView.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 714[2mms[22m[39m
+   [33m[2m✓[22m[39m FeedView[2m > [22mlists followed users, opens one and plays a video [33m 476[2mms[22m[39m
+ [32m✓[39m src/components/SavedTrackList.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 800[2mms[22m[39m
+   [33m[2m✓[22m[39m SavedTrackList[2m > [22mplays available tracks with the visible queue [33m 503[2mms[22m[39m
+ [32m✓[39m src/components/TrackList.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 640[2mms[22m[39m
+   [33m[2m✓[22m[39m TrackList[2m > [22mrenders tracks and calls onPlay [33m 477[2mms[22m[39m
+ [32m✓[39m src/components/PlaylistIndex.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[33m 664[2mms[22m[39m
+   [33m[2m✓[22m[39m PlaylistIndex[2m > [22mcreates a trimmed playlist and opens an existing one [33m 602[2mms[22m[39m
+ [32m✓[39m src/components/PlaylistView.test.tsx [2m([22m[2m1 test[22m[2m)[22m[33m 830[2mms[22m[39m
+   [33m[2m✓[22m[39m PlaylistView[2m > [22mplays all and exposes playlist and item actions [33m 828[2mms[22m[39m
+ [32m✓[39m src/components/RenameDialog.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[33m 896[2mms[22m[39m
+   [33m[2m✓[22m[39m RenameDialog[2m > [22mresets a track title only for truly empty input [33m 681[2mms[22m[39m
+ [32m✓[39m src/components/AuthPanel.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 860[2mms[22m[39m
+   [33m[2m✓[22m[39m AuthPanel[2m > [22msaves a trimmed cookie and clears the input [33m 694[2mms[22m[39m
+ [32m✓[39m src/App.test.tsx [2m([22m[2m13 tests[22m[2m)[22m[33m 6215[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22mparses a video and starts a track [33m 1258[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22mseeks to the start when previous is pressed on the first track [33m 717[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22mshows a structured parse error [33m 455[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22mignores stale media errors and clears the active stream on real errors [33m 666[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22madvances exactly one track when the old timeupdate fires again [33m 546[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22mfavorites a track and shows it in the favorites view [33m 323[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22madvances through the active playlist queue, not the video list [33m 435[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22mrenames a track and keeps the original title visible [33m 463[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22madds a track to an existing playlist from the track menu [33m 308[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m12 passed[39m[22m[90m (12)[39m
+[2m      Tests [22m [1m[32m46 passed[39m[22m[90m (46)[39m
+[2m   Start at [22m 16:46:35
+[2m   Duration [22m 15.49s[2m (transform 2.56s, setup 11.60s, collect 12.04s, tests 12.67s, environment 43.72s, prepare 8.93s)[22m
+
+[2/7] PASS frontend test
+
+[3/7] frontend coverage (>=60%): npm run coverage
+
+> chaptune@0.1.0 coverage
+> vitest run --coverage
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mF:/vibeCoding/Chaptune[39m
+      [2mCoverage enabled with [22m[33mv8[39m
+
+ [32m✓[39m src/lib/format.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/lib/api.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/components/TrackList.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 746[2mms[22m[39m
+   [33m[2m✓[22m[39m TrackList[2m > [22mrenders tracks and calls onPlay [33m 506[2mms[22m[39m
+ [32m✓[39m src/components/ErrorBanner.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[33m 619[2mms[22m[39m
+   [33m[2m✓[22m[39m ErrorBanner[2m > [22mrenders the message and code and invokes retry [33m 611[2mms[22m[39m
+ [32m✓[39m src/components/AuthPanel.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 1292[2mms[22m[39m
+   [33m[2m✓[22m[39m AuthPanel[2m > [22msaves a trimmed cookie and clears the input [33m 835[2mms[22m[39m
+ [32m✓[39m src/components/PlaylistIndex.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[33m 1310[2mms[22m[39m
+   [33m[2m✓[22m[39m PlaylistIndex[2m > [22mcreates a trimmed playlist and opens an existing one [33m 1156[2mms[22m[39m
+ [32m✓[39m src/components/PlayerBar.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 1158[2mms[22m[39m
+   [33m[2m✓[22m[39m PlayerBar[2m > [22mrenders the current track and controls [33m 941[2mms[22m[39m
+ [32m✓[39m src/components/PlaylistView.test.tsx [2m([22m[2m1 test[22m[2m)[22m[33m 1469[2mms[22m[39m
+   [33m[2m✓[22m[39m PlaylistView[2m > [22mplays all and exposes playlist and item actions [33m 1466[2mms[22m[39m
+ [32m✓[39m src/components/RenameDialog.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[33m 1488[2mms[22m[39m
+   [33m[2m✓[22m[39m RenameDialog[2m > [22mresets a track title only for truly empty input [33m 1144[2mms[22m[39m
+   [33m[2m✓[22m[39m RenameDialog[2m > [22mrejects empty and whitespace-only playlist names [33m 334[2mms[22m[39m
+ [32m✓[39m src/components/SavedTrackList.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 1415[2mms[22m[39m
+   [33m[2m✓[22m[39m SavedTrackList[2m > [22mplays available tracks with the visible queue [33m 994[2mms[22m[39m
+ [32m✓[39m src/components/FeedView.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[33m 1156[2mms[22m[39m
+   [33m[2m✓[22m[39m FeedView[2m > [22mlists followed users, opens one and plays a video [33m 833[2mms[22m[39m
+ [32m✓[39m src/App.test.tsx [2m([22m[2m13 tests[22m[2m)[22m[33m 8838[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22mloads runtime, settings and auth on startup [33m 379[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22mparses a video and starts a track [33m 1562[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22mseeks to the start when previous is pressed on the first track [33m 937[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22mloads a persisted library, selects it, refreshes, and saves autoplay [33m 463[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22mshows a structured parse error [33m 546[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22mignores stale media errors and clears the active stream on real errors [33m 878[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22madvances exactly one track when the old timeupdate fires again [33m 877[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22mfavorites a track and shows it in the favorites view [33m 609[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22madvances through the active favorites queue, not the video list [33m 366[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22madvances through the active playlist queue, not the video list [33m 629[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22mrenames a track and keeps the original title visible [33m 624[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22mcreates a playlist from the playlist index [33m 427[2mms[22m[39m
+   [33m[2m✓[22m[39m App[2m > [22madds a track to an existing playlist from the track menu [33m 538[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m12 passed[39m[22m[90m (12)[39m
+[2m      Tests [22m [1m[32m46 passed[39m[22m[90m (46)[39m
+[2m   Start at [22m 16:46:53
+[2m   Duration [22m 18.86s[2m (transform 1.91s, setup 9.95s, collect 10.63s, tests 19.51s, environment 40.38s, prepare 9.49s)[22m
+
+[34m % [39m[2mCoverage report from [22m[33mv8[39m
+-------------------|---------|----------|---------|---------|-------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+-------------------|---------|----------|---------|---------|-------------------
+All files          |   80.57 |    81.94 |   51.74 |   80.57 |                   
+ src               |   65.33 |    70.68 |   49.23 |   65.33 |                   
+  App.tsx          |   65.33 |    70.52 |   48.43 |   65.33 | ...1267,1338-1348 
+  types.ts         |       0 |        0 |       0 |       0 |                   
+ src/components    |   93.54 |    89.08 |   72.72 |   93.54 |                   
+  ...istDialog.tsx |   86.41 |       60 |      50 |   86.41 | 26-35,62          
+  AuthPanel.tsx    |   92.77 |       85 |   83.33 |   92.77 | 20-24,49          
+  ErrorBanner.tsx  |     100 |      100 |     100 |     100 |                   
+  ...ritesView.tsx |   87.75 |    66.66 |     100 |   87.75 | 47-53             
+  FeedView.tsx     |   84.18 |    80.68 |   73.33 |   84.18 | ...05-313,336-345 
+  Header.tsx       |   97.95 |     92.3 |     100 |   97.95 | 61                
+  Library.tsx      |   97.95 |    88.88 |      50 |   97.95 | 55                
+  PlayerBar.tsx    |     100 |      100 |      60 |     100 |                   
+  ...listIndex.tsx |     100 |      100 |     100 |     100 |                   
+  PlaylistView.tsx |     100 |      100 |     100 |     100 |                   
+  RenameDialog.tsx |     100 |      100 |     100 |     100 |                   
+  ...TrackList.tsx |     100 |      100 |    62.5 |     100 |                   
+  Sidebar.tsx      |   97.16 |    89.28 |    37.5 |   97.16 | 121-124           
+  TrackList.tsx    |   96.59 |    89.28 |     100 |   96.59 | 82,92,102         
+ src/lib           |   80.81 |       85 |   21.95 |   80.81 |                   
+  api.ts           |    69.3 |    58.33 |    3.03 |    69.3 | ...75,78,80,85-90 
+  format.ts        |   96.15 |    95.65 |     100 |   96.15 | 49-50             
+  tracks.ts        |     100 |      100 |     100 |     100 |                   
+-------------------|---------|----------|---------|---------|-------------------
+[3/7] PASS frontend coverage (>=60%)
+
+[4/7] frontend build: npm run build
+
+> chaptune@0.1.0 build
+> tsc -b && vite build
+
+[36mvite v7.3.7 [32mbuilding client environment for production...[36m[39m
+transforming...
+[32m✓[39m 49 modules transformed.
+rendering chunks...
+computing gzip size...
+[2mdist/[22m[32mindex.html                 [39m[1m[2m  0.39 kB[22m[1m[22m[2m │ gzip:  0.28 kB[22m
+[2mdist/[22m[35massets/index-Cw9jx6MP.css  [39m[1m[2m 20.25 kB[22m[1m[22m[2m │ gzip:  4.35 kB[22m
+[2mdist/[22m[36massets/index-CBylvGHv.js   [39m[1m[2m271.90 kB[22m[1m[22m[2m │ gzip: 83.44 kB[22m
+[32m✓ built in 1.35s[39m
+[4/7] PASS frontend build
+
+[5/7] rust fmt: cargo fmt --all -- --check
+[5/7] PASS rust fmt
+
+[6/7] rust clippy: cargo clippy --workspace --all-targets -- -D warnings
+    Checking chaptune-stream-proxy v0.1.0 (F:\vibeCoding\Chaptune\crates\stream-proxy)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.37s
+[6/7] PASS rust clippy
+
+[7/7] rust test: cargo test --workspace
+   Compiling chaptune-stream-proxy v0.1.0 (F:\vibeCoding\Chaptune\crates\stream-proxy)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.52s
+     Running unittests src\main.rs (target\debug\deps\chaptune-b7c317a738f46b2a.exe)
+
+running 15 tests
+test cache::tests::missing_directories_are_a_noop ... ok
+test logging::tests::cleanup_ignores_missing_parent ... ok
+test logging::tests::shared_writer_reports_poisoned_lock ... ok
+test logging::tests::cleanup_removes_expired_matching_files_only ... ok
+test logging::tests::shared_writer_serializes_writes ... ok
+test logging::tests::writes_and_flushes_current_log ... ok
+test logging::tests::redacts_url_query_and_fragment ... ok
+test logging::tests::redacting_writer_preserves_clean_lines ... ok
+test logging::tests::redacting_writer_handles_split_lines_and_flush ... ok
+test logging::tests::redacts_token_query_and_sentinel ... ok
+test logging::tests::new_rotates_an_oversized_existing_file ... ok
+test logging::tests::redacts_cookie_and_query ... ok
+test logging::tests::rotates_when_threshold_is_reached ... ok
+test logging::tests::rotation_keeps_only_four_archived_files ... ok
+test cache::tests::removes_only_webview_cache_directories ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running unittests src\lib.rs (target\debug\deps\chaptune_adapters-eb356d97eba29cce.exe)
+
+running 39 tests
+test bilibili::auth::tests::accepts_full_cookie_and_bare_sessdata ... ok
+test bilibili::auth::tests::does_not_debug_print_the_secret ... ok
+test bilibili::auth::tests::normalizes_lowercase_and_character_class_edge_cases ... ok
+test bilibili::auth::tests::rejects_malformed_or_unsafe_cookie ... ok
+test bilibili::feed::tests::duration_text_handles_minutes_and_hours ... ok
+test bilibili::api::tests::production_constructor_uses_the_public_api_base ... ok
+test bilibili::feed::tests::history_cursor_is_serialized_and_rejected_when_exhausted ... ok
+test bilibili::feed::tests::cover_url_only_allows_bilibili_image_hosts_over_https ... ok
+test bilibili::feed::tests::bvid_validation_keeps_list_clickable ... ok
+test bilibili::feed::tests::parses_favorite_folder_and_skips_broken_entries ... ok
+test bilibili::feed::tests::parses_favorite_media_with_duration_and_cover ... ok
+test bilibili::feed::tests::parses_following_user_and_normalizes_face ... ok
+test bilibili::feed::tests::parses_space_video_length_text ... ok
+test bilibili::feed::tests::parses_watch_later_and_history_items ... ok
+test bilibili::md5::tests::handles_non_ascii_input ... ok
+test bilibili::md5::tests::matches_rfc_1321_vectors ... ok
+test bilibili::resolve::tests::chooses_highest_bandwidth_aac_fmp4_audio_and_ignores_other_codecs ... ok
+test bilibili::resolve::tests::converts_bilibili_seconds_to_milliseconds ... ok
+test bilibili::resolve::tests::accepts_snake_case_audio_fields_and_rejects_missing_or_unsafe_urls ... ok
+test bilibili::resolve::tests::extracts_only_verified_chapter_points ... ok
+test bilibili::resolve::tests::missing_or_empty_chapter_points_are_not_an_error ... ok
+test bilibili::resolve::tests::prefers_official_backup_when_base_is_mcdn_and_keeps_base_as_fallback ... ok
+test bilibili::url::tests::accepts_bare_and_full_links ... ok
+test bilibili::tests::adapter_exposes_stable_identity_and_url_boundary ... ok
+test bilibili::url::tests::rejects_invalid_inputs_without_network ... ok
+test bilibili::wbi::tests::extracts_key_from_wbi_url ... ok
+test bilibili::wbi::tests::mixin_key_is_32_chars_and_order_sensitive ... ok
+test bilibili::wbi::tests::sign_is_deterministic_and_sorted ... ok
+test bilibili::wbi::tests::sign_strips_forbidden_characters ... ok
+test bilibili::api::tests::cookie_provider_errors_and_invalid_header_values_are_reported ... ok
+test bilibili::api::tests::a_cookie_changes_auth_error_mapping ... ok
+test bilibili::api::tests::forwards_query_and_cookie_through_the_configured_base_url ... ok
+test bilibili::resolve::tests::resolves_mixed_chapters_pages_and_probe_failures ... ok
+test bilibili::api::tests::maps_http_statuses_without_retrying_or_redirecting ... ok
+test bilibili::resolve::tests::reports_invalid_view_shapes_and_missing_audio ... ok
+test bilibili::resolve::tests::resolves_audio_stream_and_ignores_video_metadata ... ok
+test bilibili::api::tests::rejects_malformed_oversized_and_non_success_envelopes ... ok
+test bilibili::api::tests::retries_one_network_error_then_succeeds ... ok
+test bilibili::auth::tests::check_auth_reports_login_anonymous_and_network_states ... ok
+
+test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+
+     Running unittests src\lib.rs (target\debug\deps\chaptune_app-c55c1a92ec5196cd.exe)
+
+running 7 tests
+test service::tests::auth_network_failure_keeps_the_saved_cookie ... ok
+test service::tests::settings_and_cookie_lifecycle_are_orchestrated ... ok
+test service::tests::parse_persists_and_reads_library ... ok
+test service::tests::playback_requires_a_track_and_a_proxy ... ok
+test service::tests::favorites_playlists_and_rename_are_orchestrated ... ok
+test service::tests::shutdown_is_safe_with_and_without_a_proxy ... ok
+test service::tests::prepare_retries_one_expired_stream_and_rejects_a_second_expiry ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src\lib.rs (target\debug\deps\chaptune_auth_vault-9ebd413abd3ae0a0.exe)
+
+running 2 tests
+test tests::default_uses_the_application_credential_namespace ... ok
+test tests::windows_credential_manager_roundtrip_uses_a_private_sentinel ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src\lib.rs (target\debug\deps\chaptune_core-77463f93e4e2e46b.exe)
+
+running 10 tests
+test track_builder::tests::builds_page_tracks_for_multi_page_without_chapters ... ok
+test track_builder::tests::falls_back_to_single_track_for_invalid_chapters ... ok
+test track_builder::tests::fills_missing_page_title_and_warns ... ok
+test error::tests::every_error_code_has_a_message ... ok
+test track_builder::tests::builds_chapter_tracks_and_clamps_end ... ok
+test track_builder::tests::builds_mixed_chapter_and_single_tracks ... ok
+test track_builder::tests::rejects_invalid_input ... ok
+test track_builder::tests::stable_ids_are_deterministic ... ok
+test error::tests::app_error_builders_and_display_are_consistent ... ok
+test track_builder::tests::keeps_gaps_without_filler_tracks ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\lib.rs (target\debug\deps\chaptune_storage-f09cd441a409747b.exe)
+
+running 11 tests
+test tests::unavailable_store_reports_storage_error_for_every_operation ... ok
+test sqlite::tests::playlist_validation_and_missing_ids_are_reported ... ok
+test sqlite::tests::settings_are_persisted ... ok
+test sqlite::tests::replaces_tracks_and_rejects_id_mismatch ... ok
+test sqlite::tests::migrates_and_persists_tracks_transactionally ... ok
+test sqlite::tests::reparse_reconciles_changed_track_ids_and_playlist_membership ... ok
+test sqlite::tests::favorites_and_custom_titles_survive_reparse ... ok
+test sqlite::tests::missing_tracks_remain_visible_as_unavailable ... ok
+test sqlite::tests::playlists_support_crud_reorder_and_membership ... ok
+test sqlite::tests::file_database_survives_reopen ... ok
+test sqlite::tests::schema_version_one_migrates_to_playlist_support ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running unittests src\lib.rs (target\debug\deps\chaptune_stream_proxy-1fe19ddb0ddfb3b5.exe)
+
+running 12 tests
+test tests::loopback_registration_serves_the_declared_audio_mime ... ok
+test tests::rejects_unknown_tokens_wrong_methods_and_unsafe_registrations ... ok
+test tests::forwards_get_head_range_and_cors_without_cache ... ok
+test tests::covers_open_ended_suffix_and_head_range_matrix ... ok
+test tests::release_cancels_an_active_upstream_stream ... ok
+test tests::aborts_stream_when_a_chunk_exceeds_the_byte_budget ... ok
+test tests::retries_an_official_backup_when_the_primary_returns_5xx ... ok
+test tests::reports_upstream_statuses_and_forwards_retry_after ... ok
+test tests::local_proxy_range_overhead_is_within_budget ... ok
+test tests::forwards_bytes_exactly_at_the_per_stream_budget ... ok
+test tests::aborts_when_cumulative_held_bytes_exceed_the_per_stream_budget ... ok
+test tests::first_byte_timeout_returns_bad_gateway ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+   Doc-tests chaptune_adapters
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests chaptune_app
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests chaptune_auth_vault
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests chaptune_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests chaptune_storage
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests chaptune_stream_proxy
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[7/7] PASS rust test
+
+full check summary:
+  PASS  frontend lint (3548 ms)
+  PASS  frontend test (19954 ms)
+  PASS  frontend coverage (>=60%) (21418 ms)
+  PASS  frontend build (5971 ms)
+  PASS  rust fmt (799 ms)
+  PASS  rust clippy (5845 ms)
+  PASS  rust test (16771 ms)
+
+all steps passed

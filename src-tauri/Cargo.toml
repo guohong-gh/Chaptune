@@ -30,7 +30,8 @@ http = { workspace = true, optional = true }
 regex = "1"
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2", features = [] }
+sysinfo = "0.33"
+tauri = { version = "2", features = ["tray-icon"] }
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

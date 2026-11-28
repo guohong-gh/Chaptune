@@ -248,6 +248,30 @@ pub trait SourceAdapter: Send + Sync {
 - 非 Bilibili、空输入、http、带 userinfo、畸形 BV：`INVALID_URL`，不发网络请求。
 - 输入长度上限 2048 字符；Cookie 输入上限 16 KiB；拒绝 CR/LF/NUL。
 
+### 3.4 账号态列表接口（CR-07）
+
+只读、分页（20 条/页），需要有效 Cookie；未登录时映射 `AUTH_REQUIRED`。
+
+| 用途 | 路径 | 关键参数 | 读取字段 |
+|---|---|---|---|
+| 收藏夹列表 | `GET /x/v3/fav/folder/created/list-all` | `up_mid`（来自会话） | `data.list[].id/title/media_count` |
+| 收藏夹内容 | `GET /x/v3/fav/resource/list` | `media_id`, `pn`, `ps=20`, `platform=web`, `order=mctime`, `type=0` | `data.medias[]`、`data.has_more` |
+| 关注 UP | `GET /x/relation/followings` | `vmid`, `pn`, `ps=20`, `order=desc`, `order_type=attention` | `data.list[].mid/uname/face`、`data.total` |
+| UP 空间视频 | `GET /x/space/wbi/arc/search` | `mid`, `pn`, `ps=20` + WBI | `data.list.vlist[]`、`data.page.count` |
+| 稍后再看 | `GET /x/v2/history/toview` | 无（Cookie 鉴权） | `data.list[].bvid/title/cover/duration/owner.name` |
+| 历史 | `GET /x/web-interface/history/cursor` | `max`, `view_at`, `business`（可空） | `data.list[].history.bvid`、`data.cursor` |
+
+约定：
+
+1. **WBI**：`img_url`/`sub_url` 取文件名主干（限 hex、≤64 字符）拼 mixin key；参数按 key 排序，值先滤 `!'()*` 再 percent-encode（保留 `A-Za-z0-9-_.~`）；`wts` 参与签名，`w_rid = md5(query + mixin_key)`。
+2. **会话缓存**：`mid` 与 WBI key 缓存 300s，导入/清除 Cookie 时失效；一次用户动作只发一次列表请求。
+3. **字段白名单**：`FeedVideo` 只保留 `bvid/title/author/durationMs/coverUrl/publishedAtMs`；无 `bvid` 的条目丢弃。
+4. **封面/头像**：只接受 `*.hdslb.com` 的 https，`http://` 自动升级，其余丢弃；封面叠加 `@160w_100h_1c.webp`、UP 头像叠加 `@80w_80h_1c.webp` 缩略。WebView 页面声明 `no-referrer`，否则 hdslb 对 `http://tauri.localhost/` 返回 403。
+5. **游标**：历史接口的 `cursor` 以 JSON 字符串原样回传，不解释内部字段。
+6. 不做收藏夹编辑、关注/取关、删除历史；推荐流、分区、榜单不提供（`SourceUnsupported`）。
+7. **账号档案（CR-09）**：复用 `GET /x/web-interface/nav` 读取 `isLogin/mid/uname/face`；`face` 统一升级 https，非 https/协议相对地址丢弃；`-101` 视为“未登录”而不是错误，网络失败仍上报。`AccountProfile` 字段：`stored / isLogin / checkedAtMs / nickname / mid / faceUrl / stale`（camelCase）；5 分钟缓存，无 Cookie 不发起请求，刷新失败回退上次成功结果并标记 `stale`。
+8. **扫码登录（CR-10）**：`GET https://passport.bilibili.com/x/passport-login/web/qrcode/generate?source=main-fe-header` 返回 `url`（必须 https）与 `qrcode_key`；`GET .../qrcode/poll?qrcode_key=&source=` 按 `data.code` 映射 86101 未扫描、86090 已扫描待确认、0 成功、86038 已失效（数字与字符串两种写法都接受）。成功后优先从轮询响应的 `Set-Cookie` 取 `SESSDATA`、`bili_jct`、`DedeUserID`、`DedeUserID__ckMd5` 拼 Cookie；响应头缺失时回退 `data.url` 的原始查询串（保留 `%2C`，不解码）。`qrcode_key` 只允许 1～128 位 `[A-Za-z0-9_-]`。凭据只进 Windows 凭据库，命令只返回 `QrLoginPoll { status }`。
+
 ## 4. 凭据与认证（`crates/auth-vault` + `crates/app`）
 
 ```rust
@@ -444,6 +468,9 @@ impl AppService {
     pub async fn import_cookie(&self, input: &str) -> Result<AuthStatus, AppError>;
     pub async fn clear_cookie(&self) -> Result<AuthStatus, AppError>;
     pub async fn check_auth(&self) -> Result<AuthCheck, AppError>;
+    pub async fn account_profile(&self) -> Result<AccountProfile, AppError>;
+    pub async fn login_qrcode(&self) -> Result<QrLoginSession, AppError>;
+    pub async fn poll_login_qrcode(&self, qrcode_key: &str) -> Result<QrLoginPollResult, AppError>;
 }
 ```
 
@@ -477,6 +504,7 @@ pub struct PlaybackSource {
 | 命令 | 入参 | 返回 | 备注 |
 |---|---|---|---|
 | `get_runtime_config` | 无 | `RuntimeConfig` | 启动时调用；不含秘密 |
+| `get_resource_stats` | 无 | `ResourceStats` | 读取后台最近一次采样（每秒一次），不阻塞页面；只统计聆章主进程及其后代进程 |
 | `parse_video` | `{ input: string }` | `ResolvedVideo` | 校验+解析+持久化 |
 | `list_library` | 无 | `LibraryVideo[]` | 离线可用 |
 | `get_video` | `{ videoId: string }` | `VideoDetail` | 离线可用 |
@@ -499,6 +527,21 @@ pub struct PlaybackSource {
 | `import_cookie` | `{ cookie: string }` | `AuthStatus` | 存储后可选 check |
 | `clear_cookie` | 无 | `AuthStatus` | 删除凭据 |
 | `check_auth` | 无 | `AuthCheck` | nav 只读检查 |
+| `get_account_profile` | 无 | `AccountProfile` | 5 分钟缓存；无 Cookie 不发请求；失败回退上次结果并标 `stale` |
+| `start_qr_login` | 无 | `QrLoginSession` | passport 申请二维码；只接受 https 链接 |
+| `poll_qr_login` | `qrcodeKey` | `QrLoginPoll` | 四种状态；确认后写入凭据库并清档案缓存，不返回 Cookie |
+| `feed_favorite_folders` | 无 | `FavoriteFolder[]` | 只读；需有效 Cookie |
+| `feed_favorite_items` | `{ mediaId: number, page: number }` | `FeedPage` | 每页 20 条 |
+| `feed_followings` | `{ page: number }` | `FollowingPage` | 关注 UP 列表 |
+| `feed_space_videos` | `{ mid: number, page: number }` | `FeedPage` | 需 WBI 签名 |
+| `feed_watch_later` | 无 | `FeedPage` | 稍后再看 |
+| `feed_history` | `{ cursor: string \| null }` | `FeedPage` | 游标原样回传 |
+| `sync_watch_history` | `{ pages?: number, force?: boolean }` | `WatchSync` | 拉最近 1–10 页历史并入本地观看记录；1 小时节流，`force` 供手动刷新 |
+| `list_watch_records` | `{ limit?: number }` | `WatchRecord[]` | 按最近观看时间倒序，最多 200 条 |
+| `list_watch_records_by_mid` | `{ mid: number, limit?: number }` | `WatchRecord[]` | UP 维度归集，用于空间页「我听过的」 |
+| `record_playback_progress` | `{ bvid, pageNo, cid, title, positionMs, furthestMs, durationMs, flush?: boolean }` | `null` | 播放中每 5 秒落本地；`flush=true`（暂停/切歌/退出）立即回写 B 站，否则最多 60 秒一次；只进不退 |
+| `set_always_on_top` | `{ enabled: boolean }` | `boolean` | 后端直接设置窗口 |
+| `hide_main_window` | 无 | `null` | 收进托盘 |
 
 `RuntimeConfig`：
 
@@ -510,6 +553,29 @@ pub struct RuntimeConfig {
     pub platform: String,             // "windows"
     pub proxy_base_url: Option<String>,
     pub proxy_available: bool,
+}
+```
+
+`ResourceStats`（`src-tauri/src/resources.rs`，每秒由后台线程刷新，命令只读缓存）：
+
+```rust
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResourceStats {
+    pub sampled_at_ms: u64,
+    pub cpu_percent: f32,           // 主 + 子进程合计，除以逻辑核心数，0–100
+    pub main_cpu_percent: f32,
+    pub child_cpu_percent: f32,
+    pub memory_bytes: u64,          // 工作集合计
+    pub main_memory_bytes: u64,
+    pub child_memory_bytes: u64,
+    pub system_memory_bytes: u64,
+    pub process_count: u32,         // 主进程 + 后代
+    pub child_process_count: u32,
+    pub webview_process_count: u32,
+    pub disk_read_bytes_per_sec: u64,
+    pub disk_write_bytes_per_sec: u64,
+    pub uptime_secs: u64,
 }
 ```
 
@@ -535,7 +601,7 @@ pub enum ErrorCode {
     StreamExpired, NoAudioTrack, ApiChanged,
     NetworkError, ProxyError, StorageError, CredentialStoreError,
     PlaybackError, RangeNotSatisfiable, PlatformError, InvalidInput,
-    PlaylistNotFound, InternalError,
+    PlaylistNotFound, SourceUnsupported, InternalError,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -571,6 +637,7 @@ pub struct AppError {
 | 凭据库失败 | `CREDENTIAL_STORE_ERROR` | 否 | 系统凭据库不可用 |
 | 播放器 seek/加载失败 | `PLAYBACK_ERROR` | 是 | 播放失败，请重试 |
 | 未识别平台码 | `PLATFORM_ERROR` | 否 | B 站返回未识别错误（诊断号） |
+| 来源不支持（推荐/分区/榜单等） | `SOURCE_UNSUPPORTED` | 否 | 当前内容来源不支持该功能 |
 | 兜底 | `INTERNAL_ERROR` | 否 | 发生内部错误（诊断号） |
 
 说明：
@@ -591,7 +658,7 @@ export type ErrorCode =
   | "STREAM_EXPIRED" | "NO_AUDIO_TRACK" | "API_CHANGED"
   | "NETWORK_ERROR" | "PROXY_ERROR" | "STORAGE_ERROR" | "CREDENTIAL_STORE_ERROR"
   | "PLAYBACK_ERROR" | "RANGE_NOT_SATISFIABLE" | "PLATFORM_ERROR"
-  | "INVALID_INPUT" | "PLAYLIST_NOT_FOUND" | "INTERNAL_ERROR";
+  | "INVALID_INPUT" | "PLAYLIST_NOT_FOUND" | "SOURCE_UNSUPPORTED" | "INTERNAL_ERROR";
 
 export interface AppError { code: ErrorCode; message: string; retryable: boolean; retryAfterMs?: number; traceId: string; }
 

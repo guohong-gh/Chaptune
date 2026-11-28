@@ -1,3 +1,3 @@
 mod bilibili;
 
-pub use bilibili::{AudioStreamDescriptor, BilibiliAdapter, SourceAdapter};
+pub use bilibili::{AudioStreamDescriptor, BilibiliAdapter, QrLoginPollResult, SourceAdapter};

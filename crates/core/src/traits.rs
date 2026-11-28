@@ -1,6 +1,6 @@
 use crate::model::{
     AuthCheck, AuthStatus, CredentialStatus, LibraryVideo, MoveDirection, Playlist, PlaylistDetail,
-    ResolvedVideo, SavedTrack, Settings, Track, VideoDetail,
+    ResolvedVideo, SavedTrack, Settings, Track, VideoDetail, WatchRecord,
 };
 use crate::AppError;
 use secrecy::SecretString;
@@ -66,6 +66,14 @@ pub trait MetadataStore: Send + Sync {
         track_id: &str,
         direction: MoveDirection,
     ) -> Result<PlaylistDetail, AppError>;
+
+    /// 批量合并观看记录：同一 `bvid + page_no` 逐字段取新，`furthest_ms` 取大。
+    fn upsert_watch_records(&self, records: &[WatchRecord]) -> Result<(), AppError>;
+    /// 全量观看记录，按最近观看时间倒序。
+    fn list_watch_records(&self, limit: u32) -> Result<Vec<WatchRecord>, AppError>;
+    /// 某个 UP 下的观看记录，按最近观看时间倒序。
+    fn list_watch_records_by_mid(&self, mid: i64, limit: u32)
+        -> Result<Vec<WatchRecord>, AppError>;
     fn integrity_check(&self) -> Result<(), AppError>;
 }
 

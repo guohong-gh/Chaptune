@@ -6,6 +6,7 @@
 - 状态：**实现与自测完成；S6 独立验收进行中；`CR-02` 仍开放；`0.1.0` 不可发布**
 - 关联：`docs/02-traceability.md`、`docs/05-architecture.md`、`docs/06-interfaces.md`、`docs/12-s4-detailed-design.md`、`docs/13-test-plan.md`、`docs/change-requests.md`
 - 说明：本报告记录 S5 的代码落点、测试证据、偏差和遗留条件；§4.4 追加 S6 的本机 soak、性能、依赖审计、无安装诊断与跨域 Cookie 哨兵证据；不替代 S6 的独立真机/账号/权限验收。
+- 2026-11-27 历史快照注记：本报告写于 S5/S6 阶段，正文中“CI 实跑”门禁已随 `.github/workflows` 删除而失效；现行校验入口为 `node scripts/local-check.mjs`（CR-08 自用构建）。
 
 ## 1. 结论摘要
 
