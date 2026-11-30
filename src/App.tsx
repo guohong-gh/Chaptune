@@ -1192,12 +1192,12 @@ export default function App() {
     void commands.hideMainWindow();
   }
 
-  async function handleImportCookie(cookie: string) {
+  async function handleImportCookie(cookie: string, replaceExisting: boolean) {
     profileRequestRef.current += 1;
     setBusy("auth");
     setError(null);
     try {
-      const status = await commands.importCookie(cookie);
+      const status = await commands.importCookie(cookie, replaceExisting);
       setAuth(status);
       setNotice(
         status.isLogin === false

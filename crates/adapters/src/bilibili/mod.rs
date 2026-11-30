@@ -7,6 +7,16 @@ mod resolve;
 mod url;
 mod wbi;
 
+/// 供命令层复用的 bvid 校验：单一实现，避免各处再写一遍前缀 + 长度判断。
+pub fn is_valid_bvid(value: &str) -> bool {
+    url::is_bvid(value)
+}
+
+/// 供命令层复用的封面地址归一化：只接受 https 的 hdslb 图床地址。
+pub fn normalize_cover_url(value: &str) -> Option<String> {
+    url::normalize_image_url(value)
+}
+
 use std::sync::Arc;
 
 use ::url::Url;

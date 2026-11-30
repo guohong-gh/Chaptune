@@ -51,8 +51,91 @@ impl PlaybackEventSink for TauriEventSink {
 }
 
 fn should_hold_single_instance() -> bool {
-    !std::env::args()
-        .any(|arg| arg == "--diagnostics" || arg == "--mock-e2e" || arg == "--allow-multiple")
+    // 发布构建永远持锁：`--allow-multiple` 之类的旁路只留给调试与 e2e，
+    // 否则两个实例会同时抢同一个 SQLite 文件与本地代理端口。
+    if cfg!(debug_assertions) {
+        !std::env::args()
+            .any(|arg| arg == "--diagnostics" || arg == "--mock-e2e" || arg == "--allow-multiple")
+    } else {
+        true
+    }
+}
+
+/// 单实例握手标识：端口占用者必须回这一行，才算「本应用已在运行」。
+const SINGLE_INSTANCE_MAGIC: &str = "chaptune-single-instance";
+const SINGLE_INSTANCE_PROBE_TIMEOUT: Duration = Duration::from_millis(300);
+
+enum SingleInstance {
+    /// 拿到锁；listener 要随进程存活，drop 即释放。
+    Held(std::net::TcpListener),
+    /// 确认是本应用的另一个实例，附带对方 pid。
+    AlreadyRunning(u32),
+    /// 端口被别的程序占着：不阻断启动，只记录。
+    PortOccupied,
+}
+
+fn acquire_single_instance() -> SingleInstance {
+    match std::net::TcpListener::bind(("127.0.0.1", SINGLE_INSTANCE_PORT)) {
+        Ok(listener) => {
+            if let Ok(probe_listener) = listener.try_clone() {
+                std::thread::spawn(move || serve_instance_identity(probe_listener));
+            }
+            SingleInstance::Held(listener)
+        }
+        Err(_) => match probe_instance_owner(SINGLE_INSTANCE_PORT) {
+            Some(pid) => SingleInstance::AlreadyRunning(pid),
+            None => SingleInstance::PortOccupied,
+        },
+    }
+}
+
+/// 后台应答线程：只认 `PING` 一行，回 `<magic> <pid>`，其余输入一律不响应。
+fn serve_instance_identity(listener: std::net::TcpListener) {
+    use std::io::{BufRead, BufReader, Write};
+
+    for stream in listener.incoming() {
+        let Ok(stream) = stream else { continue };
+        let _ = stream.set_read_timeout(Some(SINGLE_INSTANCE_PROBE_TIMEOUT));
+        let _ = stream.set_write_timeout(Some(SINGLE_INSTANCE_PROBE_TIMEOUT));
+        let Ok(clone) = stream.try_clone() else {
+            continue;
+        };
+        let mut reader = BufReader::new(clone);
+        let mut line = String::new();
+        if reader.read_line(&mut line).is_err() {
+            continue;
+        }
+        if line.trim() != "PING" {
+            continue;
+        }
+        let mut writer = stream;
+        let _ = writeln!(writer, "{} {}", SINGLE_INSTANCE_MAGIC, std::process::id());
+    }
+}
+
+/// 探测端口占用者。只有回出 magic + pid 才认定是我们自己的上一实例；
+/// 别的程序占着端口时返回 `None`，不再把「端口被占」误判成「应用已在运行」。
+fn probe_instance_owner(port: u16) -> Option<u32> {
+    use std::io::{BufRead, BufReader, Write};
+
+    let address = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let mut stream =
+        std::net::TcpStream::connect_timeout(&address, SINGLE_INSTANCE_PROBE_TIMEOUT).ok()?;
+    stream
+        .set_read_timeout(Some(SINGLE_INSTANCE_PROBE_TIMEOUT))
+        .ok()?;
+    stream
+        .set_write_timeout(Some(SINGLE_INSTANCE_PROBE_TIMEOUT))
+        .ok()?;
+    stream.write_all(b"PING\n").ok()?;
+    let mut reader = BufReader::new(stream);
+    let mut line = String::new();
+    reader.read_line(&mut line).ok()?;
+    let mut parts = line.split_whitespace();
+    if parts.next()? != SINGLE_INSTANCE_MAGIC {
+        return None;
+    }
+    parts.next()?.parse().ok()
 }
 
 #[cfg(windows)]
@@ -182,14 +265,21 @@ fn main() {
         std::env::set_var("CHAPTUNE_DIAGNOSTICS", "1");
     }
 
-    // 单实例：用一个固定回环端口做进程锁。重复启动时提示并退出，
-    // 而不是让两个实例同时抢同一个 SQLite 文件与本地代理端口。
+    // 单实例：固定回环端口 + 握手。端口被别的程序占着时不再直接退出——
+    // 只有对方回出本应用的握手标识，才判定「已在运行」。
     let _single_instance = if should_hold_single_instance() {
-        match std::net::TcpListener::bind(("127.0.0.1", SINGLE_INSTANCE_PORT)) {
-            Ok(listener) => Some(listener),
-            Err(_) => {
+        match acquire_single_instance() {
+            SingleInstance::Held(listener) => Some(listener),
+            SingleInstance::AlreadyRunning(pid) => {
+                eprintln!("聆章已在运行（pid {pid}），请从系统托盘或任务栏打开它的窗口。");
                 notify_already_running();
                 return;
+            }
+            SingleInstance::PortOccupied => {
+                eprintln!(
+                    "单实例端口 {SINGLE_INSTANCE_PORT} 被其他程序占用，本次不启用单实例保护，继续启动。"
+                );
+                None
             }
         }
     } else {
@@ -398,10 +488,37 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::top_tooltip;
+    use super::{probe_instance_owner, serve_instance_identity};
 
     #[test]
     fn tooltip_reports_topmost_state() {
         assert_eq!(top_tooltip(true), "聆章 · 置顶中");
         assert_eq!(top_tooltip(false), "聆章 · 未置顶");
+    }
+
+    #[test]
+    fn probe_recognizes_our_own_instance() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("绑定测试端口");
+        let port = listener.local_addr().expect("取测试端口").port();
+        std::thread::spawn(move || serve_instance_identity(listener));
+
+        assert_eq!(probe_instance_owner(port), Some(std::process::id()));
+    }
+
+    #[test]
+    fn probe_rejects_a_foreign_listener_on_the_same_port() {
+        use std::io::Write;
+
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("绑定测试端口");
+        let port = listener.local_addr().expect("取测试端口").port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                // 模拟一个占着端口、但完全不是本应用的程序。
+                let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
+            }
+        });
+
+        assert_eq!(probe_instance_owner(port), None);
     }
 }

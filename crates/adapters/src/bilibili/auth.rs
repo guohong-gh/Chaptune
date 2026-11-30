@@ -110,23 +110,12 @@ fn anonymous_profile() -> AccountProfile {
     }
 }
 
-/// 头像统一走 https：CSP 只放行 `https://*.hdslb.com`，
+/// 头像统一走 https 且限定 B 站图床：CSP 只放行 `https://*.hdslb.com`，
 /// B 站 nav 接口有时下发 http 或协议相对地址。
+///
+/// 判定逻辑与封面共用 `url::normalize_image_url`，避免两处各写一份后漂移。
 pub fn normalize_face_url(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    if let Some(rest) = trimmed.strip_prefix("//") {
-        return Some(format!("https://{rest}"));
-    }
-    if let Some(rest) = trimmed.strip_prefix("http://") {
-        return Some(format!("https://{rest}"));
-    }
-    if trimmed.starts_with("https://") {
-        return Some(trimmed.to_string());
-    }
-    None
+    crate::bilibili::url::normalize_image_url(raw)
 }
 
 const PASSPORT_QR_GENERATE: &str = "/x/passport-login/web/qrcode/generate";

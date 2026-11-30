@@ -20,8 +20,32 @@ describe("AuthPanel", () => {
     const input = screen.getByLabelText("B 站 Cookie 或 SESSDATA");
     await userEvent.type(input, "  SESSDATA=abc  ");
     await userEvent.click(screen.getByRole("button", { name: "保存 Cookie" }));
-    expect(onImport).toHaveBeenCalledWith("SESSDATA=abc");
+    expect(onImport).toHaveBeenCalledWith("SESSDATA=abc", false);
     expect(input).toHaveValue("");
+  });
+
+  it("asks before overwriting a saved cookie", async () => {
+    const onImport = vi.fn().mockResolvedValue(undefined);
+    render(
+      <AuthPanel
+        auth={{ stored: true, isLogin: true, checkedAtMs: 1 }}
+        busy={false}
+        onImport={onImport}
+        onClear={vi.fn()}
+        onCheck={vi.fn()}
+      />,
+    );
+    const input = screen.getByLabelText("B 站 Cookie 或 SESSDATA");
+    await userEvent.type(input, "SESSDATA=new");
+    await userEvent.click(screen.getByRole("button", { name: "保存 Cookie" }));
+
+    expect(onImport).not.toHaveBeenCalled();
+    expect(input).toHaveValue("");
+    expect(screen.getByText(/导入会覆盖当前登录状态/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "确认覆盖" }));
+    expect(onImport).toHaveBeenCalledWith("SESSDATA=new", true);
+    expect(screen.queryByText(/导入会覆盖当前登录状态/)).not.toBeInTheDocument();
   });
 
   it("shows login status and validates", async () => {

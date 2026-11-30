@@ -6,7 +6,7 @@ import { QrLoginPanel } from "./QrLoginPanel";
 interface AuthPanelProps {
   auth: AuthStatus | null;
   busy: boolean;
-  onImport: (cookie: string) => Promise<void>;
+  onImport: (cookie: string, replaceExisting: boolean) => Promise<void>;
   onClear: () => Promise<void>;
   onCheck: () => Promise<void>;
   onStartQr?: () => Promise<QrLoginSession>;
@@ -39,6 +39,20 @@ export function AuthPanel({
 }: AuthPanelProps) {
   const [value, setValue] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
+  // 已存过凭据时，先把待覆盖的 Cookie 挂在这里等确认；确认/取消后立刻释放。
+  const [pendingOverwrite, setPendingOverwrite] = useState<string | null>(null);
+
+  async function importCookie(cookie: string, replaceExisting: boolean) {
+    setLocalError(null);
+    // 提交瞬间就把明文从 React state 里撤掉：失败也不回填。
+    // 保留明文等用户"改一改"的便利，不值得让 Cookie 长期驻留在输入框里。
+    setValue("");
+    try {
+      await onImport(cookie, replaceExisting);
+    } catch {
+      // 父组件负责展示结构化错误，这里不再把明文放回输入框。
+    }
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -47,13 +61,23 @@ export function AuthPanel({
       setLocalError("请粘贴 Cookie 或 SESSDATA");
       return;
     }
-    setLocalError(null);
-    try {
-      await onImport(trimmed);
+    if (auth?.stored) {
+      // 覆盖既有登录态是破坏性操作，先收起明文，等用户点确认。
+      setLocalError(null);
+      setPendingOverwrite(trimmed);
       setValue("");
-    } catch {
-      // The parent shows the structured error; keep the input for correction.
+      return;
     }
+    await importCookie(trimmed, false);
+  }
+
+  async function confirmOverwrite() {
+    const cookie = pendingOverwrite;
+    if (!cookie) {
+      return;
+    }
+    setPendingOverwrite(null);
+    await importCookie(cookie, true);
   }
 
   return (
@@ -89,6 +113,29 @@ export function AuthPanel({
           autoComplete="off"
         />
         {localError ? <p className="field-error">{localError}</p> : null}
+        {pendingOverwrite ? (
+          <div className="auth-confirm" role="alert">
+            <p className="field-hint">已保存过 Cookie，导入会覆盖当前登录状态。</p>
+            <div className="auth-form__actions">
+              <button
+                type="button"
+                className="button button--danger-ghost"
+                onClick={() => void confirmOverwrite()}
+                disabled={busy}
+              >
+                确认覆盖
+              </button>
+              <button
+                type="button"
+                className="button button--ghost"
+                onClick={() => setPendingOverwrite(null)}
+                disabled={busy}
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        ) : null}
         <div className="auth-form__actions">
           <button type="submit" className="button" disabled={busy}>
             {busy ? "处理中…" : "保存 Cookie"}

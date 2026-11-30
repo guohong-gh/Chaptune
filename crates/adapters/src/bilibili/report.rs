@@ -37,10 +37,7 @@ pub async fn report_history_progress(
 
 /// bvid → aid。视频详情接口本来就在解析阶段调用过，这里按视频再取一次。
 pub async fn video_aid(api: &BilibiliApi, bvid: &str) -> Result<i64, AppError> {
-    if !bvid.starts_with("BV")
-        || !(9..=16).contains(&bvid.len())
-        || !bvid.chars().all(|ch| ch.is_ascii_alphanumeric())
-    {
+    if !crate::bilibili::url::is_bvid(bvid) {
         return Err(AppError::new(ErrorCode::InvalidInput));
     }
     let data = api

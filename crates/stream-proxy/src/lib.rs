@@ -125,10 +125,19 @@ struct StreamEntry {
     total_length: Mutex<Option<u64>>,
 }
 
-/// 每个 token 本地缓存的最大窗口（≈ 2–3 分钟音频）。
-const CACHE_WINDOW_BYTES: usize = 32 * 1024 * 1024;
+/// 每个 token 本地缓存的最大窗口（≈ 1–1.5 分钟音频）。
+///
+/// 缓存窗口不计入 `BufferedBytes` 预算，所以内存上界只能靠"条目数 × 窗口"推出来：
+/// `MAX_ENTRIES * CACHE_WINDOW_BYTES` 必须 ≤ 默认 `total_bytes`（128 MiB），
+/// 否则"总量有上限"只是假象。
+const CACHE_WINDOW_BYTES: usize = 16 * 1024 * 1024;
+/// 内存中同时保留的 token 条目上限；超出后按最久未访问淘汰空闲条目。
+const MAX_ENTRIES: usize = 8;
 /// 一次请求被客户端取消后，后台向上游再预取的字节数。
 const PREFETCH_BYTES: u64 = 8 * 1024 * 1024;
+/// 后台预取的并发上限。预取只是播放优化，必须与前台播放的
+/// `max_concurrent` 分开计数，否则预取会把真正的播放请求挤成 429。
+const PREFETCH_CONCURRENCY: usize = 2;
 
 #[derive(Default)]
 struct CacheWindow {
@@ -250,6 +259,7 @@ impl Registry {
         });
         if let Ok(mut entries) = self.entries.write() {
             entries.insert(token.clone(), entry);
+            evict_idle_entries(&mut entries, MAX_ENTRIES);
         }
         StreamTicket {
             url: format!("/stream/{token}"),
@@ -302,6 +312,32 @@ impl Registry {
     }
 }
 
+/// 把空闲条目淘汰到 `max` 条以内。正在被读取的条目（`active > 0`）不动，
+/// 避免把用户正在播的那条取消掉；如果全部都在读，就允许暂时超出上限。
+fn evict_idle_entries(entries: &mut HashMap<String, Arc<StreamEntry>>, max: usize) {
+    while entries.len() > max {
+        let victim = entries
+            .iter()
+            .filter(|(_, entry)| entry.active.load(Ordering::Relaxed) == 0)
+            .map(|(token, entry)| {
+                let last = entry
+                    .last_access
+                    .lock()
+                    .map(|last| *last)
+                    .unwrap_or_else(|_| Instant::now());
+                (last, token.clone())
+            })
+            .min_by_key(|(last, _)| *last)
+            .map(|(_, token)| token);
+        let Some(token) = victim else {
+            break;
+        };
+        if let Some(entry) = entries.remove(&token) {
+            entry.cancelled.cancel();
+        }
+    }
+}
+
 #[derive(Default)]
 struct BufferedBytes {
     used: AtomicUsize,
@@ -349,6 +385,7 @@ struct AppState {
     registry: Arc<Registry>,
     client: reqwest::Client,
     semaphore: Arc<Semaphore>,
+    prefetch_semaphore: Arc<Semaphore>,
     buffered: Arc<BufferedBytes>,
     limits: ProxyLimits,
 }
@@ -470,6 +507,7 @@ impl StreamProxy {
             registry: registry.clone(),
             client,
             semaphore: Arc::new(Semaphore::new(limits.max_concurrent)),
+            prefetch_semaphore: Arc::new(Semaphore::new(PREFETCH_CONCURRENCY)),
             buffered: Arc::new(BufferedBytes::default()),
             limits: limits.clone(),
         };
@@ -811,6 +849,9 @@ async fn stream_handler(
         urls: candidates.clone(),
         headers: entry.descriptor.headers.clone(),
         progress,
+        semaphore: state.prefetch_semaphore.clone(),
+        buffered: state.buffered.clone(),
+        total_bytes: state.limits.total_bytes,
     };
     let stream = async_stream::stream! {
         // 跟着响应体一起存活：无论正常读完、触到预算，还是客户端直接断开
@@ -983,6 +1024,22 @@ struct PrefetchGuard {
     urls: Vec<Url>,
     headers: HeaderMap,
     progress: Arc<AtomicU64>,
+    semaphore: Arc<Semaphore>,
+    buffered: Arc<BufferedBytes>,
+    total_bytes: usize,
+}
+
+/// 预取前先取一个并发额度与一段内存预算。
+/// 预取只是播放优化，拿不到就直接放弃——不允许它绕过前台的并发与字节上限。
+fn reserve_prefetch_slot(
+    semaphore: &Arc<Semaphore>,
+    buffered: &Arc<BufferedBytes>,
+    bytes: usize,
+    limit: usize,
+) -> Option<(tokio::sync::OwnedSemaphorePermit, BufferedBytesGuard)> {
+    let permit = semaphore.clone().try_acquire_owned().ok()?;
+    let budget = buffered.reserve(bytes, limit)?;
+    Some((permit, budget))
 }
 
 impl Drop for PrefetchGuard {
@@ -997,12 +1054,24 @@ impl Drop for PrefetchGuard {
         let Ok(handle) = tokio::runtime::Handle::try_current() else {
             return;
         };
+        let Some((permit, budget)) = reserve_prefetch_slot(
+            &self.semaphore,
+            &self.buffered,
+            PREFETCH_BYTES as usize,
+            self.total_bytes,
+        ) else {
+            tracing::debug!(event = "proxy_prefetch_skipped", from);
+            return;
+        };
         let client = self.client.clone();
         let entry = self.entry.clone();
         let urls = self.urls.clone();
         let headers = self.headers.clone();
         tracing::debug!(event = "proxy_prefetch_scheduled", from);
         handle.spawn(async move {
+            // 额度与任务同寿命：任务结束才归还并发名额与字节预算。
+            let _permit = permit;
+            let _budget = budget;
             prefetch_into_cache(client, entry, urls, headers, from).await;
         });
     }
@@ -1106,18 +1175,55 @@ fn validate_urls(
         {
             return Err(ProxyError::InvalidRegistration);
         }
-        if require_loopback && !is_loopback_url(url) {
+        if require_loopback {
+            if !is_loopback_url(url) {
+                return Err(ProxyError::InvalidRegistration);
+            }
+        } else if is_private_host(url.host_str().unwrap_or_default()) {
+            // 纵深防御：生产注册只接受公网媒体地址，避免本机代理被当成
+            // 访问内网/环回 https 服务的受限转发器。
             return Err(ProxyError::InvalidRegistration);
         }
     }
     Ok(())
 }
 
+/// 是否为本机/私网/链路本地地址。只做字面量判断，不做 DNS 解析——
+/// 在注册路径上引入阻塞解析不划算，且解析结果自带重绑定窗口。
+fn is_private_host(host: &str) -> bool {
+    if host.eq_ignore_ascii_case("localhost") || host.ends_with(".localhost") {
+        return true;
+    }
+    // `Url::host_str()` 对 IPv6 会带方括号（如 `[::1]`），解析前先剥掉。
+    let bare = host
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+        .unwrap_or(host);
+    match bare.parse::<IpAddr>() {
+        Ok(IpAddr::V4(v4)) => {
+            v4.is_private() || v4.is_loopback() || v4.is_link_local() || v4.is_unspecified()
+        }
+        Ok(IpAddr::V6(v6)) => {
+            let first = v6.segments()[0];
+            // fc00::/7 唯一本地地址、fe80::/10 链路本地地址
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || (first & 0xfe00) == 0xfc00
+                || (first & 0xffc0) == 0xfe80
+        }
+        Err(_) => false,
+    }
+}
+
 fn is_loopback_url(url: &Url) -> bool {
     url.host_str()
         .map(|host| {
-            host.eq_ignore_ascii_case("localhost")
-                || host
+            let bare = host
+                .strip_prefix('[')
+                .and_then(|rest| rest.strip_suffix(']'))
+                .unwrap_or(host);
+            bare.eq_ignore_ascii_case("localhost")
+                || bare
                     .parse::<IpAddr>()
                     .map(|address| address.is_loopback())
                     .unwrap_or(false)
@@ -1153,18 +1259,22 @@ fn diagnostics_enabled() -> bool {
 }
 
 fn add_cors(request: &HeaderMap, response: &mut HeaderMap) {
-    let Some(origin) = request.get(http::header::ORIGIN) else {
+    let Some(origin_header) = request.get(http::header::ORIGIN) else {
         return;
     };
-    let allowed = matches!(
-        origin.to_str().ok(),
-        Some("http://tauri.localhost")
-            | Some("https://tauri.localhost")
-            | Some("http://127.0.0.1:1420")
-            | Some("http://localhost:1420")
-    );
-    if allowed {
-        response.insert(http::header::ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone());
+    let Some(origin) = origin_header.to_str().ok() else {
+        return;
+    };
+    let tauri_origin = matches!(origin, "http://tauri.localhost" | "https://tauri.localhost");
+    // dev 源只在调试构建里放行：生产二进制若仍认 1420，本机任何占用该端口的
+    // 进程都能拿到本代理的跨域读取权限。
+    let dev_origin = cfg!(debug_assertions)
+        && matches!(origin, "http://127.0.0.1:1420" | "http://localhost:1420");
+    if tauri_origin || dev_origin {
+        response.insert(
+            http::header::ACCESS_CONTROL_ALLOW_ORIGIN,
+            origin_header.clone(),
+        );
         response.insert(
             http::header::ACCESS_CONTROL_EXPOSE_HEADERS,
             HeaderValue::from_static("Content-Range, Content-Length, Accept-Ranges, Content-Type"),

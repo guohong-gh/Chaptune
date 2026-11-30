@@ -44,13 +44,14 @@
 ### 1.4 本地代理安全
 
 - `TcpListener::bind("127.0.0.1:0")`；不绑定 `0.0.0.0`/IPv6。
-- token：`OsRng` 128-bit，base64url；注册表内存；不持久化；不写日志。
+- token：uuid v4（122 位 CSPRNG 随机）的小写 hex，32 字符；注册表内存；不持久化；不写日志。
 - 路径白名单：`/stream/{token}`；其他 404；方法白名单 GET/HEAD；其他 405。
 - 上游 URL 只来自适配器；`https`、无 userinfo/fragment；代理不跟随重定向。
 - 请求头上限（建议 16 KiB）；URL 长度上限；拒绝超大 Range/非法头。
 - 响应头白名单：`Content-Type`、`Content-Length`、`Content-Range`、`Accept-Ranges`、`Last-Modified`、`ETag`；剥离 `Set-Cookie`、`Location`、`Content-Disposition`。
 - CORS：只允许 Tauri origin；不使用 `*`；不启用 credentials。
-- 并发 4、单流 8 MiB、总 32 MiB、空闲 30s；超限 429/拒绝，不无限排队。
+- 并发 4、单流 64 MiB、总 128 MiB、空闲 30s；超限 429/拒绝，不无限排队。
+  （单流上限从早期的 8 MiB 放宽：单个音频流常 300–400 MB，8 MiB 会让 WebView 每 8 MB 被掐断一次、表现为播放中途卡住。上限的作用是兜底防滥用，不是限制正常播放。）
 - 客户端断开/释放 → abort 上游；退出 shutdown 全部。
 
 ### 1.5 WebView2 / CSP
@@ -197,7 +198,7 @@ w_rid, wts, deadline, upsig, token, upstream_url, response_body
 | 点击到首帧音频 | ≤5s p95（10 次，20Mbps） | 一次 playurl；不预取；代理直通；`<audio>` 直接播放 |
 | seek 生效 | ≤2s p95（10 次） | `DirectCurrentTimeSeek`；Range 206；P-04 误差 0.163s |
 | 代理首字节开销 | ≤100ms p95（本地 mock） | 流式转发；无整段缓冲；连接复用；chunk 64 KiB |
-| 内存 | 有界 | 4 路/8 MiB/32 MiB；不缓存完整响应 |
+| 内存 | 有界 | 4 路/64 MiB/128 MiB；单 token 缓存窗口 16 MiB × 最多 8 条 = 128 MiB 上界；不缓存完整响应 |
 | 日志 | 有界 | 5×5 MiB/7 天；异步 writer |
 
 - 启动顺序：日志 → DB → vault → proxy → 窗口；网络延迟不阻塞启动。

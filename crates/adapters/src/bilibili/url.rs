@@ -30,7 +30,7 @@ pub fn parse_bvid(input: &str) -> Result<String, AppError> {
     Ok(segments[1].to_string())
 }
 
-fn is_bvid(value: &str) -> bool {
+pub(crate) fn is_bvid(value: &str) -> bool {
     let bytes = value.as_bytes();
     bytes.len() == 12
         && bytes[0] == b'B'
@@ -38,9 +38,40 @@ fn is_bvid(value: &str) -> bool {
         && bytes[2..].iter().all(|b| b.is_ascii_alphanumeric())
 }
 
+/// 只接受 B 站图床（`hdslb.com` / `*.hdslb.com`）的 https 图片地址。
+/// `//` 与 `http://` 自动升级为 https，其余一律丢弃。
+///
+/// 头像与封面共用这一份判定：两处各写一份时，先写的那份迟早会漂。
+pub fn normalize_image_url(value: &str) -> Option<String> {
+    let raw = value.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let candidate = if let Some(rest) = raw.strip_prefix("//") {
+        format!("https://{rest}")
+    } else if let Some(rest) = raw.strip_prefix("http://") {
+        format!("https://{rest}")
+    } else {
+        raw.to_string()
+    };
+    let url = Url::parse(&candidate).ok()?;
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    let host = url.host_str()?.to_ascii_lowercase();
+    if host != "hdslb.com" && !host.ends_with(".hdslb.com") {
+        return None;
+    }
+    Some(url.to_string())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::parse_bvid;
+    use super::{normalize_image_url, parse_bvid};
     use chaptune_core::ErrorCode;
 
     #[test]
@@ -73,5 +104,27 @@ mod tests {
             parse_bvid("https://b23.tv/abc").unwrap_err().code,
             ErrorCode::UnsupportedUrl
         );
+    }
+
+    /// A-02 回归：头像/封面只认 B 站图床，且拒绝 userinfo 与 fragment。
+    #[test]
+    fn image_url_only_accepts_the_hdslb_host() {
+        assert_eq!(
+            normalize_image_url("http://i0.hdslb.com/bfs/face/a.jpg").as_deref(),
+            Some("https://i0.hdslb.com/bfs/face/a.jpg")
+        );
+        assert_eq!(
+            normalize_image_url("//i0.hdslb.com/bfs/face/a.jpg").as_deref(),
+            Some("https://i0.hdslb.com/bfs/face/a.jpg")
+        );
+        for rejected in [
+            "https://evil.com/a.jpg",
+            "https://i0.hdslb.com.evil.com/a.jpg",
+            "https://user:pass@i0.hdslb.com/a.jpg",
+            "https://i0.hdslb.com/a.jpg#fragment",
+            "hdslb.com/a.jpg",
+        ] {
+            assert_eq!(normalize_image_url(rejected), None, "{rejected}");
+        }
     }
 }

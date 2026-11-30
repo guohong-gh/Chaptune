@@ -850,3 +850,98 @@ async fn first_byte_timeout_returns_bad_gateway() {
     proxy.shutdown().await;
     upstream_shutdown.cancel();
 }
+
+/// B-01 回归：后台预取必须和前台的并发、字节预算共用同一套闸门。
+/// 只要任一闸门关着，预取就必须放弃，而不是无条件 spawn 一个上游请求。
+#[tokio::test]
+async fn prefetch_slot_never_bypasses_concurrency_or_byte_budget() {
+    let semaphore = Arc::new(Semaphore::new(1));
+    let buffered = Arc::new(BufferedBytes::default());
+
+    // 并发额度被占满（模拟前台播放已用尽名额）→ 放弃预取。
+    let held = semaphore.clone().try_acquire_owned().unwrap();
+    assert!(
+        reserve_prefetch_slot(&semaphore, &buffered, 1, 1024).is_none(),
+        "并发额度耗尽时预取仍被放行"
+    );
+    drop(held);
+
+    // 字节预算装不下 → 放弃预取。
+    assert!(
+        reserve_prefetch_slot(&semaphore, &buffered, 2048, 1024).is_none(),
+        "字节预算不足时预取仍被放行"
+    );
+
+    // 两个闸门都开 → 拿到额度；额度释放后并发名额必须归还，否则长期运行会耗尽。
+    let slot = reserve_prefetch_slot(
+        &semaphore,
+        &buffered,
+        PREFETCH_BYTES as usize,
+        (PREFETCH_BYTES as usize) * 2,
+    );
+    assert!(slot.is_some(), "预算充足时预取被误拒");
+    drop(slot);
+    assert!(
+        semaphore.clone().try_acquire_owned().is_ok(),
+        "预取结束后并发名额没有归还"
+    );
+}
+
+/// B-03 回归：条目数上限生效，且不会误杀正在读的条目。
+#[test]
+fn registry_evicts_idle_entries_beyond_the_cap() {
+    let make = || {
+        Arc::new(StreamEntry {
+            descriptor: descriptor("https://example.com", "/media"),
+            last_access: Mutex::new(Instant::now()),
+            active: AtomicUsize::new(0),
+            cancelled: CancellationToken::new(),
+            preferred: Mutex::new(None),
+            cache: Mutex::new(CacheWindow::default()),
+            total_length: Mutex::new(None),
+        })
+    };
+
+    let mut idle = HashMap::new();
+    for index in 0..(MAX_ENTRIES + 3) {
+        idle.insert(format!("idle-{index}"), make());
+    }
+    evict_idle_entries(&mut idle, MAX_ENTRIES);
+    assert_eq!(idle.len(), MAX_ENTRIES, "空闲条目没有被淘汰到上限");
+
+    let mut busy = HashMap::new();
+    for index in 0..(MAX_ENTRIES + 2) {
+        let entry = make();
+        entry.active.store(1, Ordering::Relaxed);
+        busy.insert(format!("busy-{index}"), entry);
+    }
+    evict_idle_entries(&mut busy, MAX_ENTRIES);
+    assert_eq!(busy.len(), MAX_ENTRIES + 2, "正在读取的条目被误杀");
+}
+
+/// B-04 回归：生产注册不得接受本机/私网地址，公网地址不能被误拒。
+#[test]
+fn rejects_private_and_loopback_hosts_on_registration() {
+    for target in [
+        "https://127.0.0.1/media",
+        "https://10.1.2.3/media",
+        "https://172.16.0.9/media",
+        "https://192.168.1.10/media",
+        "https://169.254.1.1/media",
+        "https://[::1]/media",
+        "https://[fd00::1]/media",
+        "https://localhost/media",
+        "https://foo.localhost/media",
+    ] {
+        let mut candidate = descriptor("https://example.com", "/media");
+        candidate.url = Url::parse(target).unwrap();
+        assert!(
+            validate_descriptor(&candidate).is_err(),
+            "{target} 未被拒绝"
+        );
+    }
+
+    let mut public = descriptor("https://example.com", "/media");
+    public.url = Url::parse("https://upos-sz-mirror.bilivideo.com/media").unwrap();
+    assert!(validate_descriptor(&public).is_ok(), "公网地址被误拒");
+}

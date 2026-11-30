@@ -38,6 +38,9 @@ impl SqliteStore {
             conn: Mutex::new(conn),
         };
         store.migrate()?;
+        // D-01：完整性检查下沉到构造入口，任何调用方都不可能忘记执行。
+        // 失败按 STORAGE_ERROR 上抛，启动路径据此降级为 UnavailableStore，绝不删库重建。
+        store.integrity_check()?;
         Ok(store)
     }
 
@@ -881,7 +884,13 @@ fn parse_strategy(value: &str) -> TrackStrategy {
     match value {
         "chapter" => TrackStrategy::Chapter,
         "page" => TrackStrategy::Page,
-        _ => TrackStrategy::Single,
+        "single" => TrackStrategy::Single,
+        other => {
+            // 未知值意味着脏数据或枚举漂移。为了不让整个列表读取失败，
+            // 仍然降级为 Single，但必须留痕——否则曲目的章节/分P 会被静默改错。
+            tracing::warn!(event = "storage_unknown_strategy", value = other);
+            TrackStrategy::Single
+        }
     }
 }
 

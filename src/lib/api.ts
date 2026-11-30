@@ -68,8 +68,8 @@ export const commands = {
       direction,
     }),
   getAuthStatus: () => invoke<AuthStatus>("get_auth_status"),
-  importCookie: (cookie: string) =>
-    invoke<AuthStatus>("import_cookie", { cookie }),
+  importCookie: (cookie: string, replaceExisting = false) =>
+    invoke<AuthStatus>("import_cookie", { cookie, replaceExisting }),
   clearCookie: () => invoke<AuthStatus>("clear_cookie"),
   checkAuth: () => invoke<AuthCheck>("check_auth"),
   getAccountProfile: () => invoke<AccountProfile>("get_account_profile"),

@@ -161,6 +161,39 @@ PRAGMA user_version = 2;
 - 歌单成员以 `(playlist_id, track_id)` 为主键，重复添加由 `INSERT ... ON CONFLICT DO NOTHING` 忽略。
 - 删除歌单级联删除成员；删除成员后 `position` 允许空洞，读取按 `position, added_at_ms` 排序。
 
+### 3.2 Schema v3（观看记录）
+
+```sql
+CREATE TABLE IF NOT EXISTS watch_records (
+    bvid             TEXT    NOT NULL,
+    page_no          INTEGER NOT NULL CHECK (page_no >= 1),
+    author_mid       INTEGER,
+    title            TEXT    NOT NULL,
+    author           TEXT    NOT NULL,
+    cover_url        TEXT,
+    duration_ms      INTEGER NOT NULL CHECK (duration_ms >= 0),
+    position_ms      INTEGER NOT NULL CHECK (position_ms >= 0),
+    furthest_ms      INTEGER NOT NULL CHECK (furthest_ms >= 0),
+    source           TEXT    NOT NULL,
+    viewed_at_ms     INTEGER NOT NULL,
+    updated_at_ms    INTEGER NOT NULL,
+    PRIMARY KEY (bvid, page_no)
+);
+
+CREATE INDEX IF NOT EXISTS idx_watch_records_viewed
+    ON watch_records (viewed_at_ms DESC);
+CREATE INDEX IF NOT EXISTS idx_watch_records_mid
+    ON watch_records (author_mid, viewed_at_ms DESC);
+
+PRAGMA user_version = 3;
+```
+
+说明：
+
+- 主键 `(bvid, page_no)`：同一视频的不同分 P 各自一条记录。
+- `title` / `author` / `cover_url` 是上游快照。`cover_url` 是图床图片地址，不属于 §8 禁止的"完整签名流地址"。
+- v2 → v3 只新增表与索引，不改动既有表。
+
 ## 4. ID 规则
 
 ### 4.1 命名空间

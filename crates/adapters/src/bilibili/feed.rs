@@ -417,9 +417,7 @@ fn text_or(value: Option<&Value>, fallback: &str) -> String {
 }
 
 fn valid_bvid(value: &str) -> bool {
-    value.starts_with("BV")
-        && (9..=16).contains(&value.len())
-        && value.chars().all(|ch| ch.is_ascii_alphanumeric())
+    crate::bilibili::url::is_bvid(value)
 }
 
 /// B 站不同列表接口对封面的字段命名不一致：收藏/历史用 `cover`，空间投稿用 `pic`。
@@ -432,29 +430,7 @@ fn image_field(value: &Value) -> Option<String> {
 
 /// 只有 B 站图床的 https 地址可以通过；`http://` 自动升级为 https。
 fn cover_url(value: &str) -> Option<String> {
-    let raw = value.trim();
-    if raw.is_empty() {
-        return None;
-    }
-    let candidate = if let Some(rest) = raw.strip_prefix("//") {
-        format!("https://{rest}")
-    } else if let Some(rest) = raw.strip_prefix("http://") {
-        format!("https://{rest}")
-    } else {
-        raw.to_string()
-    };
-    let url = url::Url::parse(&candidate).ok()?;
-    if url.scheme() != "https" {
-        return None;
-    }
-    let host = url.host_str()?;
-    if host != "hdslb.com" && !host.ends_with(".hdslb.com") {
-        return None;
-    }
-    if !url.username().is_empty() || url.password().is_some() {
-        return None;
-    }
-    Some(url.to_string())
+    crate::bilibili::url::normalize_image_url(value)
 }
 
 /// 上游可能给出超过视频时长的进度（看完后再看、时长字段缺失等），
