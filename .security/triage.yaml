@@ -1,0 +1,12 @@
+# 人工 triage 记录（只给指标看板用，不参与门禁判定）
+#
+# status 取值：false-positive | true-positive | accepted
+# 每条对应一个 fingerprint（findings.json 里有），也可以只写 rule:
+#
+# triage:
+#   - fingerprint: semgrep|chaptune.ts-dynamic-invoke|src/a.tsx|12
+#     status: false-positive
+#     at: 2026-11-30
+#     note: 命令名来自常量表
+
+triage: []

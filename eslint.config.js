@@ -12,6 +12,9 @@ export default tseslint.config(
       "src-tauri/**",
       "spikes/**",
       ".trae/**",
+      // 安全工具链产物：本地 venv、CodeQL 库、扫描报告（不是项目源码）
+      ".security/**",
+      "security/**",
     ],
   },
   js.configs.recommended,

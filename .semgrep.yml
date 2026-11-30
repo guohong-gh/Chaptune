@@ -1,0 +1,95 @@
+# Chaptune 自建 Semgrep 规则
+#
+# 定位：只补 registry 覆盖不到、且这个项目真实存在的风险面。
+# registry 规则（p/typescript、p/react、p/owasp-top-ten）由 scan.mjs 额外加载。
+# 规则样例在 scripts/security/samples/，由 `--stage=selftest` 校验。
+#
+# 注意：扫描时统一 --exclude scripts/security/samples，否则样例会被当成真问题。
+
+rules:
+  - id: chaptune.ts-dangerous-html
+    languages: [typescript, javascript]
+    message: 字符串直接进 HTML 或被执行（XSS）。用 React 节点渲染；确需 HTML 时先 DOMPurify.sanitize。
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-79"
+      confidence: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: <$TAG dangerouslySetInnerHTML={$X} />
+          - pattern: <$TAG dangerouslySetInnerHTML={$X}>...</$TAG>
+          - pattern: $EL.innerHTML = $VALUE
+          - pattern: document.write($VALUE)
+          - pattern: eval($CODE)
+          - pattern: new Function($CODE)
+
+  - id: chaptune.ts-dynamic-invoke
+    languages: [typescript]
+    message: invoke 的命令名是模板串或拼接（不是字面量）。命令名必须来自常量表，否则等于把 IPC 入口交给输入。
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-829"
+      confidence: MEDIUM
+    patterns:
+      - pattern-regex: 'invoke(?:<[^>]{0,80}>)?\(\s*(?:`[^`]{0,200}\$\{|[A-Za-z_$][\w$]{0,40}\s*\+)'
+
+  - id: chaptune.rust-process-spawn
+    languages: [rust]
+    message: 启动外部进程且程序名不是字面量。确认参数不来自 BV 链接、文件名或 IPC 入参（命令注入）。
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: "CWE-78"
+      confidence: MEDIUM
+    patterns:
+      - pattern: Command::new($BIN)
+      - metavariable-pattern:
+          metavariable: $BIN
+          patterns:
+            - pattern-not: '"..."'
+
+  # 说明：本想来一条「#[tauri::command] 里启动进程」的 ERROR 规则，但 OSS 引擎下
+  # Rust 的 attribute + pattern-inside 不生效，pattern-regex 又是逐行匹配（\n 不跨行）。
+  # 这里不硬凑，命令注入面统一由上面的 rust-process-spawn（WARNING）覆盖 + 人工 review。
+
+  - id: chaptune.rust-path-from-format
+    languages: [rust]
+    message: 路径由 format! 拼接。外部字符串可能带 ../ 或绝对路径，拼接前先校验并 canonicalize，确认仍在允许目录内。
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: "CWE-22"
+      confidence: MEDIUM
+    patterns:
+      - pattern-either:
+          - pattern: std::path::PathBuf::from(format!(...))
+          - pattern: PathBuf::from(format!(...))
+          - pattern: Path::new(&format!(...))
+          - pattern: std::fs::$FUNC(format!(...))
+
+  - id: chaptune.rust-secret-logging
+    languages: [rust]
+    message: 日志宏里出现 cookie/sessdata/token/secret 等标识。日志自动脱敏是硬约束，凭证不得进 tracing。
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-532"
+      confidence: MEDIUM
+    patterns:
+      - pattern-regex: '(?is)(tracing|log)::(trace|debug|info|warn|error)!\([^;]{0,300}?(?<!::)(cookie|sessdata|token|secret|password|credential)(?!_present|_count|_len|_flag|_bool)'
+
+  - id: chaptune.tauri-csp-unsafe
+    languages: [json]
+    paths:
+      include:
+        - "**/tauri.conf.json"
+    message: CSP 的 script-src 出现 unsafe-inline / 通配，或整条策略允许 unsafe-eval。style-src 的 unsafe-inline 可接受，script 不行。
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: "CWE-1021"
+      confidence: HIGH
+    patterns:
+      - pattern-regex: '"csp"\s*:\s*"[^"]*(unsafe-eval|script-src[^;"]*(unsafe-inline|\*))'

@@ -1,0 +1,4 @@
+#!/bin/sh
+# 由 `node scripts/install-hooks.mjs` 启用（core.hooksPath=.githooks）。
+# 只跑暂存区 secret + 配置守卫，预算 3 秒。
+exec node scripts/security/scan.mjs --stage=commit

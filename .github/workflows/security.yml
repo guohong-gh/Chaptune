@@ -1,0 +1,96 @@
+# GitHub Actions：只跑 secret / Semgrep / 依赖 / 类型与风格。
+# CodeQL 刻意不放进来——按约定走本地 VS Code 手动跑（见 docs/security-pipeline.md）。
+#
+# 触发：
+#   - push 到 main
+#   - pull_request
+#   - workflow_dispatch（手动；stage 选 nightly 可跑全量）
+#
+# 首次使用需要在 GitHub 仓库里启用 Actions；私有仓库会消耗 Actions 分钟数。
+
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "扫描范围：push=增量，nightly=全量"
+        type: choice
+        options: [push, nightly]
+        default: push
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GITLEAKS_VERSION: "8.30.1"
+  SEMGREP_VERSION: "1.187.0"
+
+jobs:
+  scan:
+    name: security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # 增量扫描要 diff 基线，浅克隆拿不到 base commit
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install gitleaks
+        run: |
+          set -euo pipefail
+          mkdir -p .security/bin
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz -C .security/bin gitleaks
+          .security/bin/gitleaks version
+
+      - name: Install semgrep
+        run: |
+          set -euo pipefail
+          python3 -m venv .security/venv
+          .security/venv/bin/pip install --disable-pip-version-check "semgrep==${SEMGREP_VERSION}"
+          echo "$PWD/.security/venv/bin" >> "$GITHUB_PATH"
+          .security/venv/bin/semgrep --version
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Config guard
+        run: node scripts/config-guard.mjs
+
+      - name: Security scan
+        shell: bash
+        run: |
+          STAGE="${{ inputs.stage || 'push' }}"
+          # CodeQL 不在 CI 里跑；clippy 需要 GTK 等系统依赖，也跳过
+          SKIP="codeql,clippy,syft"
+          BASE="${{ github.event.pull_request.base.sha || github.event.before }}"
+          ARGS=(--stage="$STAGE" --skip="$SKIP" --strict)
+          if [ -n "$BASE" ]; then
+            ARGS+=(--base="$BASE")
+          fi
+          node scripts/security/scan.mjs "${ARGS[@]}"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-report
+          path: security/reports/
+          retention-days: 7
+          if-no-files-found: ignore

@@ -97,6 +97,17 @@ node scripts/mock-e2e.mjs
 
 该模式只在 debug 构建中提供 `--mock-e2e`，使用内存 store/vault、mock adapter 和内存 WAV；不会访问 B 站、不会读取真实 Cookie、不会写音频文件，探针保持 `muted=true`/`volume=0`。连续 3 次通过后会在 `docs/evidence/s6-mock-e2e/` 写入脱敏摘要和截图。详见 `docs/15-s5-implementation-report.md` §4.4.5。
 
+### 安全扫描（secret / SAST / 依赖）
+
+```powershell
+node scripts/install-hooks.mjs   # 挂 pre-commit / pre-push（core.hooksPath=.githooks）
+node scripts/security/scan.mjs --stage=commit
+node scripts/security/scan.mjs --stage=push
+node scripts/security/scan.mjs --stage=release
+```
+
+分层设计、工具安装、例外流程与指标口径见 `docs/security-pipeline.md`。GitHub Actions 在 push / PR 时跑同一套脚本；CodeQL 不在 CI 里，按文档在本地 VS Code 手动跑。扫描报告写在 `security/reports/`（已 gitignore）。
+
 ## 本地运行
 
 开发模式需要两个进程：

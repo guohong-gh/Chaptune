@@ -1,0 +1,4 @@
+#!/bin/sh
+# 由 `node scripts/install-hooks.mjs` 启用（core.hooksPath=.githooks）。
+# 增量 SAST + secret + 依赖 diff + 类型/风格，预算 3 分钟。
+exec node scripts/security/scan.mjs --stage=push

@@ -1,0 +1,33 @@
+# Chaptune secret 扫描配置
+#
+# 需要 gitleaks >= 8.19（`[[allowlists]]` 语法；旧版用单数 `[allowlist]`）。
+# 历史存量由 .security/baseline/gitleaks-baseline.json 屏蔽，只报新增。
+# 使用：node scripts/security/scan.mjs --stage=commit / --stage=push
+
+title = "Chaptune secret scanning"
+
+[extend]
+useDefault = true
+
+# --- 白名单 ---------------------------------------------------------------
+# 原则：能改代码就改代码；白名单只留给「确定为假值」的测试夹具。
+# 不要整文件放行，避免真实密钥藏进同一个文件。
+
+[[allowlists]]
+description = "mock-e2e / 单测 / spikes 里的假 SESSDATA"
+regexTarget = "line"
+regexes = [
+  '''SESSDATA=(new|test|fake|dummy|xxx|bili-test-sessdata)''',
+  '''SESSDATA=\$\{''',
+]
+
+[[allowlists]]
+description = "诊断脚本里的占位符（不落真实值）"
+paths = [
+  '''scripts/no-media-scan\.ps1''',
+  '''scripts/diagnostics-smoke\.mjs''',
+]
+regexTarget = "line"
+regexes = [
+  '''(SESSDATA|Cookie)\s*[:=]\s*["']?(example|placeholder|redacted|dummy)''',
+]

@@ -1,0 +1,24 @@
+# 门禁例外清单（仅 release gate 读取）
+#
+# 规则：每条例外都必须有理由、责任人、到期日；到期后自动重新阻塞。
+# 格式限制（有意为之，避免引入 YAML 依赖）：
+#   - 顶层只认 `exceptions:` 一个键
+#   - 每条以 `  - id:` 开头，字段用 `key: value`，值不要跨行
+#   - 不要写行内注释，注释放在单独一行
+#
+# 可用字段：
+#   id      规则 id（semgrep / codeql 的 rule id）或 OSV/CVE 编号，必填
+#   reason  为什么可以暂不修，必填
+#   owner   责任人，必填
+#   expires 到期日 YYYY-MM-DD，必填
+#   scope   可选，文件 glob；不填表示全仓库
+#
+# 示例（取消注释后生效）：
+# exceptions:
+#   - id: js/xss-through-dom
+#     reason: 历史页面，S6 重构时移除
+#     owner: 黄国泓
+#     expires: 2026-12-31
+#     scope: src/legacy/**
+
+exceptions: []
