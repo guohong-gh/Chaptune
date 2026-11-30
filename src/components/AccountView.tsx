@@ -13,7 +13,7 @@ export interface AccountViewProps {
   auth: AuthStatus | null;
   profile: AccountProfile | null;
   busy: boolean;
-  onImport: (cookie: string) => Promise<void>;
+  onImport: (cookie: string, replaceExisting: boolean) => Promise<void>;
   onClear: () => Promise<void>;
   onCheck: () => Promise<void>;
   onStartQr?: () => Promise<QrLoginSession>;

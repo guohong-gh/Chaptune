@@ -5,9 +5,11 @@ use std::sync::Arc;
 use axum::body::Bytes;
 use axum::extract::Query;
 use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chaptune_core::{AppError, CookieProvider, ErrorCode, SecretCookie};
+use futures_util::StreamExt;
 use serde_json::{json, Value};
 
 use super::*;
@@ -59,6 +61,7 @@ async fn start_server() -> (String, tokio::task::JoinHandle<()>) {
         .route("/flaky", get(flaky))
         .route("/bad-json", get(|| async { (StatusCode::OK, "not-json") }))
         .route("/big", get(|| async { vec![b'x'; MAX_BODY_BYTES + 1] }))
+        .route("/endless", get(endless))
         .route("/null-data", get(|| async { Json(json!({"code": 0})) }))
         .route(
             "/envelope-auth",
@@ -93,6 +96,13 @@ async fn start_server() -> (String, tokio::task::JoinHandle<()>) {
         let _ = axum::serve(listener, app).await;
     });
     (format!("http://127.0.0.1:{}", address.port()), handle)
+}
+
+/// 永不结束的响应体：用来证明超限是"边读边判、立即断"，而不是"读完再判"。
+async fn endless() -> axum::response::Response {
+    let chunk = Bytes::from(vec![b'x'; 64 * 1024]);
+    let stream = futures_util::stream::repeat(chunk).map(Ok::<_, std::io::Error>);
+    (StatusCode::OK, axum::body::Body::from_stream(stream)).into_response()
 }
 
 async fn nav() -> Json<Value> {
@@ -248,6 +258,25 @@ async fn rejects_malformed_oversized_and_non_success_envelopes() {
             .code,
         ErrorCode::PlatformError
     );
+    handle.abort();
+}
+
+/// C-01 回归：超限必须就地截断。
+/// 旧实现 `response.bytes().await` 会一直读到 20s 请求超时才报 NetworkError；
+/// 改成流式累计后应在毫秒级返回 ApiChanged。
+#[tokio::test]
+async fn aborts_an_endless_response_body_once_it_exceeds_the_cap() {
+    let (base, handle) = start_server().await;
+    let api = BilibiliApi::for_test(base, no_cookie());
+
+    let outcome = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        api.get_json("/endless", &[]),
+    )
+    .await
+    .expect("超限响应没有被就地截断，仍在整段读取");
+
+    assert_eq!(outcome.unwrap_err().code, ErrorCode::ApiChanged);
     handle.abort();
 }
 

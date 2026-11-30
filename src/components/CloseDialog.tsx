@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
+import { useFocusTrap } from "../lib/useFocusTrap";
 import type { CloseAction } from "../types";
 
 interface CloseDialogProps {
@@ -9,14 +10,18 @@ interface CloseDialogProps {
 
 export function CloseDialog({ onChoose, onCancel }: CloseDialogProps) {
   const [remember, setRemember] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, onCancel);
 
   return (
     <div className="modal-backdrop" role="presentation">
       <div
+        ref={dialogRef}
         className="modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="close-dialog-title"
+        tabIndex={-1}
       >
         <div className="modal__heading">
           <h2 id="close-dialog-title">关闭聆章</h2>

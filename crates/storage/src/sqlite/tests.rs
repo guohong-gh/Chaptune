@@ -414,3 +414,43 @@ fn file_database_survives_reopen() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+// D-01：完整性检查原先只在 trait 上，启动路径从不调用。现在下沉到构造入口，
+// 任何调用方都拿不到一个损坏的库。
+#[test]
+fn open_rejects_a_database_holding_orphan_tracks() {
+    let dir = std::env::temp_dir().join(format!(
+        "chaptune-storage-orphan-{}-{}",
+        std::process::id(),
+        now_ms()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("orphan.sqlite3");
+
+    {
+        let store = SqliteStore::open(&path).unwrap();
+        drop(store);
+    }
+    {
+        // 关掉外键约束再写一条 video_id 指向不存在的行。打开、迁移都不会报错，
+        // 只有 foreign_key_check 能发现这条孤儿曲目。
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = OFF;").unwrap();
+        conn.execute(
+            "INSERT INTO tracks
+                 (id, video_id, source_video_id, page_no, cid, title,
+                  start_ms, end_ms, order_index, strategy)
+             VALUES ('t-orphan', 'ghost', 'BV1Xdnc6jEbL', 1, 1, '孤儿段', 0, 1000, 0, 'chapter')",
+            [],
+        )
+        .unwrap();
+    }
+
+    let error = match SqliteStore::open(&path) {
+        Ok(_) => panic!("带孤立曲目的库不应该被打开成功"),
+        Err(error) => error,
+    };
+    assert_eq!(error.code, ErrorCode::StorageError);
+
+    std::fs::remove_dir_all(&dir).unwrap();
+}

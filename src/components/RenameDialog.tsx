@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+
+import { useFocusTrap } from "../lib/useFocusTrap";
 
 interface RenameDialogProps {
   title: string;
@@ -27,6 +29,8 @@ export function RenameDialog({
 }: RenameDialogProps) {
   const [value, setValue] = useState(initialValue);
   const [localError, setLocalError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, onClose);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -51,10 +55,12 @@ export function RenameDialog({
   return (
     <div className="modal-backdrop" role="presentation">
       <div
+        ref={dialogRef}
         className="modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="rename-dialog-title"
+        tabIndex={-1}
       >
         <div className="modal__heading">
           <h2 id="rename-dialog-title">{title}</h2>

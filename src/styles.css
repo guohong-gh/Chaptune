@@ -1163,6 +1163,16 @@ textarea:focus-visible {
   gap: 7px;
 }
 
+/* 覆盖已存 Cookie 前的二次确认块：与表单操作行留出一点距离。 */
+.auth-confirm {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid rgba(220, 120, 90, 0.45);
+  border-radius: 10px;
+  background: rgba(220, 120, 90, 0.08);
+}
+
 .security-note {
   margin: 10px 0 0;
   color: #8a8d83;

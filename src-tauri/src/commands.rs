@@ -1,3 +1,4 @@
+use chaptune_adapters::{is_valid_bvid, normalize_cover_url};
 use chaptune_core::{
     AccountProfile, AppError, AuthCheck, AuthStatus, ErrorCode, FavoriteFolder, FeedPage,
     FollowingPage, LibraryVideo, MoveDirection, PlaybackSource, Playlist, PlaylistDetail,
@@ -8,6 +9,13 @@ use tauri::{Manager, State};
 
 use crate::resources::ResourceStats;
 use crate::state::AppState;
+
+/// 与前端提示保持一致：歌单名 80 字符、曲目标题 120 字符。
+const MAX_PLAYLIST_NAME_CHARS: usize = 80;
+const MAX_TRACK_TITLE_CHARS: usize = 120;
+/// 观看记录字段上限：标题比曲目标题宽松一点，作者与封面按展示长度给。
+const MAX_WATCH_TITLE_CHARS: usize = 200;
+const MAX_WATCH_AUTHOR_CHARS: usize = 100;
 
 #[tauri::command]
 pub fn get_runtime_config(state: State<'_, AppState>) -> RuntimeConfig {
@@ -93,6 +101,8 @@ pub async fn rename_track(
     title: Option<String>,
 ) -> Result<SavedTrack, AppError> {
     require_id(&track_id)?;
+    // 空串/纯空白表示「恢复原标题」，交给 service 按 None 处理。
+    let title = optional_text(title, MAX_TRACK_TITLE_CHARS)?;
     state.service.rename_track(&track_id, title).await
 }
 
@@ -106,6 +116,7 @@ pub async fn create_playlist(
     state: State<'_, AppState>,
     name: String,
 ) -> Result<Playlist, AppError> {
+    let name = require_text(&name, MAX_PLAYLIST_NAME_CHARS)?;
     state.service.create_playlist(&name).await
 }
 
@@ -116,6 +127,7 @@ pub async fn rename_playlist(
     name: String,
 ) -> Result<Playlist, AppError> {
     require_id(&playlist_id)?;
+    let name = require_text(&name, MAX_PLAYLIST_NAME_CHARS)?;
     state.service.rename_playlist(&playlist_id, &name).await
 }
 
@@ -184,6 +196,32 @@ fn require_id(value: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+/// 必填短文本：去空白后不能为空，按**字符数**（不是字节数）限长。
+fn require_text(value: &str, max_chars: usize) -> Result<String, AppError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > max_chars {
+        return Err(AppError::new(ErrorCode::InvalidInput));
+    }
+    Ok(trimmed.to_string())
+}
+
+/// 可选文本：`None` 与纯空白都归一到 `None`；超长直接拒绝，不做静默截断。
+fn optional_text(value: Option<String>, max_chars: usize) -> Result<Option<String>, AppError> {
+    match value {
+        None => Ok(None),
+        Some(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return Ok(None);
+            }
+            if trimmed.chars().count() > max_chars {
+                return Err(AppError::new(ErrorCode::InvalidInput));
+            }
+            Ok(Some(trimmed.to_string()))
+        }
+    }
+}
+
 #[tauri::command]
 pub fn get_auth_status(state: State<'_, AppState>) -> Result<AuthStatus, AppError> {
     state.service.auth_status()
@@ -193,9 +231,18 @@ pub fn get_auth_status(state: State<'_, AppState>) -> Result<AuthStatus, AppErro
 pub async fn import_cookie(
     state: State<'_, AppState>,
     cookie: String,
+    replace_existing: Option<bool>,
 ) -> Result<AuthStatus, AppError> {
     if cookie.len() > 16 * 1024 {
         return Err(AppError::new(ErrorCode::InvalidCookie));
+    }
+    // 覆盖既有凭据等于把当前会话换成调用方给的 Cookie，必须由用户显式确认。
+    // 首次导入（库里没有凭据）不受影响。
+    let stored = state.service.auth_status()?.stored;
+    if stored && !replace_existing.unwrap_or(false) {
+        return Err(
+            AppError::new(ErrorCode::InvalidInput).with_message("覆盖已保存的 Cookie 需要二次确认")
+        );
     }
     state.service.import_cookie(&cookie).await
 }
@@ -325,6 +372,13 @@ pub async fn record_playback_progress(
     duration_ms: i64,
     flush: Option<bool>,
 ) -> Result<(), AppError> {
+    if !is_valid_bvid(&bvid) {
+        return Err(AppError::new(ErrorCode::InvalidInput));
+    }
+    let title = require_text(&title, MAX_WATCH_TITLE_CHARS)?;
+    let author = optional_text(author, MAX_WATCH_AUTHOR_CHARS)?;
+    // 封面必须归一化成功才写库：非 hdslb 图床地址直接丢弃，而不是带着外链落盘。
+    let cover_url = cover_url.and_then(|value| normalize_cover_url(value.trim()));
     state
         .service
         .record_playback_progress(
@@ -370,4 +424,54 @@ pub fn hide_main_window(app: tauri::AppHandle) -> Result<(), AppError> {
 #[tauri::command]
 pub fn quit_app(app: tauri::AppHandle) {
     app.exit(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn require_text_rejects_blank_and_overlong_values() {
+        assert!(require_text("", MAX_PLAYLIST_NAME_CHARS).is_err());
+        assert!(require_text("   \t\n", MAX_PLAYLIST_NAME_CHARS).is_err());
+        assert_eq!(
+            require_text("  深夜歌单  ", MAX_PLAYLIST_NAME_CHARS).unwrap(),
+            "深夜歌单"
+        );
+
+        let at_limit = "字".repeat(MAX_PLAYLIST_NAME_CHARS);
+        assert!(require_text(&at_limit, MAX_PLAYLIST_NAME_CHARS).is_ok());
+        // 80 个汉字是 240 字节：按字符计数，不应被误判超长。
+        assert!(at_limit.len() > MAX_PLAYLIST_NAME_CHARS);
+
+        let over_limit = "字".repeat(MAX_PLAYLIST_NAME_CHARS + 1);
+        assert!(require_text(&over_limit, MAX_PLAYLIST_NAME_CHARS).is_err());
+    }
+
+    #[test]
+    fn optional_text_normalizes_blank_and_keeps_the_limit() {
+        assert_eq!(optional_text(None, MAX_TRACK_TITLE_CHARS).unwrap(), None);
+        assert_eq!(
+            optional_text(Some("   ".to_string()), MAX_TRACK_TITLE_CHARS).unwrap(),
+            None
+        );
+        assert_eq!(
+            optional_text(Some("  片头 ".to_string()), MAX_TRACK_TITLE_CHARS)
+                .unwrap()
+                .as_deref(),
+            Some("片头")
+        );
+        let over_limit = "字".repeat(MAX_TRACK_TITLE_CHARS + 1);
+        assert!(optional_text(Some(over_limit), MAX_TRACK_TITLE_CHARS).is_err());
+    }
+
+    #[test]
+    fn cover_url_only_survives_for_the_hdslb_image_host() {
+        assert_eq!(
+            normalize_cover_url("http://i0.hdslb.com/bfs/archive/a.jpg").as_deref(),
+            Some("https://i0.hdslb.com/bfs/archive/a.jpg")
+        );
+        assert_eq!(normalize_cover_url("https://evil.example/a.jpg"), None);
+        assert_eq!(normalize_cover_url("   "), None);
+    }
 }

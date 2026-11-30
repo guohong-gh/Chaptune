@@ -44,4 +44,26 @@ describe("RenameDialog", () => {
     expect(screen.getByText("名称不能只有空白")).toBeInTheDocument();
     expect(onSave).not.toHaveBeenCalled();
   });
+
+  it("keeps Tab inside the dialog and closes on Escape", async () => {
+    const onClose = vi.fn();
+    render(
+      <RenameDialog
+        title="重命名"
+        label="名称"
+        initialValue="片头"
+        allowEmpty={false}
+        busy={false}
+        onSave={vi.fn()}
+        onClose={onClose}
+      />,
+    );
+
+    screen.getByRole("button", { name: "保存" }).focus();
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "关闭" })).toHaveFocus();
+
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

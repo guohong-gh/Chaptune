@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
+import { useFocusTrap } from "../lib/useFocusTrap";
 import type { Playlist } from "../types";
 
 interface AddToPlaylistDialogProps {
@@ -21,6 +22,8 @@ export function AddToPlaylistDialog({
 }: AddToPlaylistDialogProps) {
   const [name, setName] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, onClose);
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
@@ -37,10 +40,12 @@ export function AddToPlaylistDialog({
   return (
     <div className="modal-backdrop" role="presentation">
       <div
+        ref={dialogRef}
         className="modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-playlist-title"
+        tabIndex={-1}
       >
         <div className="modal__heading">
           <div>

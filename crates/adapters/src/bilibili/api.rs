@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chaptune_core::{AppError, CookieProvider, ErrorCode};
+use futures_util::StreamExt;
 use reqwest::redirect::Policy;
 use reqwest::StatusCode;
 use serde::Deserialize;
@@ -426,13 +427,17 @@ impl BilibiliApi {
             return Err(AppError::new(ErrorCode::PlatformError));
         }
         let headers = response.headers().clone();
-        let body = response
-            .bytes()
-            .await
-            .map_err(|_| AppError::new(ErrorCode::NetworkError).retryable())?;
-        if body.len() > MAX_BODY_BYTES {
-            return Err(AppError::new(ErrorCode::ApiChanged));
+        // 快路径：声明长度就超限的，不必开始读。
+        if let Some(declared) = headers
+            .get(reqwest::header::CONTENT_LENGTH)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<u64>().ok())
+        {
+            if declared > MAX_BODY_BYTES as u64 {
+                return Err(AppError::new(ErrorCode::ApiChanged));
+            }
         }
+        let body = read_body_capped(response, MAX_BODY_BYTES).await?;
         let envelope: Envelope =
             serde_json::from_slice(&body).map_err(|_| AppError::new(ErrorCode::ApiChanged))?;
         if diagnostics {
@@ -480,6 +485,23 @@ fn diagnostics_enabled() -> bool {
     std::env::var("CHAPTUNE_DIAGNOSTICS")
         .map(|value| value != "0")
         .unwrap_or(false)
+}
+
+/// 边读边累计响应体，超过 `limit` 立即中止。
+///
+/// 不能用 `response.bytes()`：那是"整段读进内存再判断长度"，缓冲期间完全不受
+/// 上限约束，异常响应可以在 20s 超时前把内存吃掉几百 MB。
+async fn read_body_capped(response: reqwest::Response, limit: usize) -> Result<Vec<u8>, AppError> {
+    let mut stream = response.bytes_stream();
+    let mut collected: Vec<u8> = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| AppError::new(ErrorCode::NetworkError).retryable())?;
+        if collected.len().saturating_add(chunk.len()) > limit {
+            return Err(AppError::new(ErrorCode::ApiChanged));
+        }
+        collected.extend_from_slice(&chunk);
+    }
+    Ok(collected)
 }
 
 #[cfg(test)]

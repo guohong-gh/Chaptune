@@ -11,6 +11,7 @@
 import { spawnSync } from "node:child_process";
 
 const STEPS = [
+  { name: "config guard", command: "node scripts/config-guard.mjs" },
   { name: "frontend lint", command: "npm run lint" },
   { name: "frontend test", command: "npm test" },
   { name: "frontend coverage (>=60%)", command: "npm run coverage", group: "full" },
