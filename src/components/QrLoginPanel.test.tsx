@@ -3,9 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("qrcode", () => ({
-  toString: vi
-    .fn()
-    .mockResolvedValue('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+  toDataURL: vi.fn().mockResolvedValue("data:image/png;base64,AAAA"),
 }));
 
 import { QrLoginPanel } from "./QrLoginPanel";

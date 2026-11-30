@@ -23,7 +23,7 @@ export function QrLoginPanel({
   pollIntervalMs = DEFAULT_INTERVAL_MS,
 }: QrLoginPanelProps) {
   const [phase, setPhase] = useState<Phase>("idle");
-  const [svg, setSvg] = useState<string | null>(null);
+  const [qrImage, setQrImage] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [qrcodeKey, setQrcodeKey] = useState<string | null>(null);
   const confirmedRef = useRef(onConfirmed);
@@ -87,17 +87,17 @@ export function QrLoginPanel({
 
   async function begin() {
     setPhase("loading");
-    setSvg(null);
+    setQrImage(null);
     setMessage(null);
     try {
       const session = await start();
-      const markup = await QRCode.toString(session.url, {
-        type: "svg",
+      // 只取 data URL 交给 <img>：二维码内容来自上游，绝不作为 markup 注入。
+      const dataUrl = await QRCode.toDataURL(session.url, {
         margin: 1,
         width: 180,
         errorCorrectionLevel: "M",
       });
-      setSvg(markup);
+      setQrImage(dataUrl);
       setPhase("ready");
       setMessage("请使用 B 站手机 App 扫码");
       setQrcodeKey(session.qrcodeKey);
@@ -108,7 +108,7 @@ export function QrLoginPanel({
   }
 
   const loading = phase === "loading";
-  const showCode = Boolean(svg) && (phase === "ready" || phase === "confirmed");
+  const showCode = Boolean(qrImage) && (phase === "ready" || phase === "confirmed");
   const buttonLabel = loading
     ? "正在生成…"
     : phase === "ready" || phase === "confirmed"
@@ -127,12 +127,9 @@ export function QrLoginPanel({
       </div>
 
       {showCode ? (
-        <div
-          className="auth-qr__code"
-          role="img"
-          aria-label="B 站登录二维码"
-          dangerouslySetInnerHTML={{ __html: svg as string }}
-        />
+        <div className="auth-qr__code">
+          <img src={qrImage as string} alt="B 站登录二维码" width={180} height={180} />
+        </div>
       ) : null}
 
       {message ? (
